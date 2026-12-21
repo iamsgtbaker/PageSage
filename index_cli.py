@@ -105,9 +105,11 @@ def export_command(args):
     if not entries:
         print("⚠ Warning: Index is empty", file=sys.stderr)
     
+    metadata = {'index_name': args.title, 'books': [], 'custom_properties': []}
+
     # Choose format
     if args.format == 'latex':
-        content = formatter.format_latex_style(entries, args.title)
+        content = formatter.format_latex_style(entries, metadata)
         # Write to file
         try:
             Path(args.output).write_text(content, encoding='utf-8')
@@ -118,7 +120,7 @@ def export_command(args):
             print(f"✗ Error writing file: {e}", file=sys.stderr)
             sys.exit(1)
     elif args.format == 'markdown':
-        content = formatter.format_markdown(entries, args.title)
+        content = formatter.format_markdown(entries, metadata)
         try:
             Path(args.output).write_text(content, encoding='utf-8')
             print(f"✓ Index exported to: {args.output}")
@@ -129,7 +131,7 @@ def export_command(args):
             sys.exit(1)
     elif args.format == 'pdf':
         try:
-            success = formatter.format_pdf(entries, args.output, args.title)
+            success = formatter.format_pdf(entries, args.output, metadata)
             if success:
                 print(f"✓ Index exported to: {args.output}")
                 print(f"  Format: {args.format}")
@@ -142,7 +144,7 @@ def export_command(args):
             print(f"✗ Error creating PDF: {e}", file=sys.stderr)
             sys.exit(1)
     else:  # plain
-        content = formatter.format_plain_text(entries, args.title)
+        content = formatter.format_plain_text(entries, metadata)
         try:
             Path(args.output).write_text(content, encoding='utf-8')
             print(f"✓ Index exported to: {args.output}")

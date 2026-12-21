@@ -7,7 +7,9 @@
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
     <link rel="shortcut icon" href="{{ url_for('static', filename='favicon.ico') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+    <script src="https://cdn.jsdelivr.net/npm/apexcharts@8.10.1/dist/apexcharts.min.js"
+            integrity="sha384-tjShcqjx0E7P4TAUQ/VxPV6GgdeXBZuLtoHFCqvkX0Pns877kl1FwUJzyda5ZhFS"
+            crossorigin="anonymous" defer></script>
 </head>
 <body>
     <div id="wrapper">
@@ -18,7 +20,7 @@
                     <div class="index-header" style="position: relative;">
                         <div class="index-title-row">
                             <img src="{{ url_for('static', filename='page_sage_logo.png') }}" alt="Page Sage Logo" class="index-logo" />
-                            <h1 id="indexName" class="index-name-clickable" onclick="showDatabaseSwitcher()">Create and manage your book index offline</h1>
+                            <h1 id="indexName" class="index-name-clickable" data-click="showDatabaseSwitcher">Create and manage your book index offline</h1>
                         </div>
 
                         <!-- Database Switcher Dropdown (hidden by default) -->
@@ -45,12 +47,12 @@
         <!-- Tab Navigation -->
         <div style="text-align: center;">
             <div class="tabs">
-                <button class="tab-button active" onclick="switchTab('add')"><span>Add Entry</span></button>
-                <button class="tab-button" onclick="switchTab('view')"><span>View Index</span></button>
-                <button class="tab-button" onclick="switchTab('progress')"><span>My Progress</span></button>
-                <button class="tab-button" onclick="switchTab('books')"><span>Books</span></button>
-                <button class="tab-button" onclick="switchTab('tools')"><span>Tools</span></button>
-                <button class="tab-button" onclick="switchTab('settings')"><span>Settings</span></button>
+                <button class="tab-button active" data-click="switchTab" data-args='["add"]'><span>Add Entry</span></button>
+                <button class="tab-button" data-click="switchTab" data-args='["view"]'><span>View Index</span></button>
+                <button class="tab-button" data-click="switchTab" data-args='["progress"]'><span>My Progress</span></button>
+                <button class="tab-button" data-click="switchTab" data-args='["books"]'><span>Books</span></button>
+                <button class="tab-button" data-click="switchTab" data-args='["tools"]'><span>Tools</span></button>
+                <button class="tab-button" data-click="switchTab" data-args='["settings"]'><span>Settings</span></button>
             </div>
         </div>
 
@@ -110,7 +112,7 @@
                 <p class="loading">Loading...</p>
             </div>
             <div id="recentEntriesShowMore" style="display: none; margin-top: 0.5rem;">
-                <button class="btn btn-secondary" onclick="showMoreRecentEntries()" style="width: 100%; padding: 0.35rem;">
+                <button class="btn btn-secondary" data-click="showMoreRecentEntries" style="width: 100%; padding: 0.35rem;">
                     Show More
                 </button>
             </div>
@@ -135,13 +137,13 @@
                 </div>
                 <input type="text" id="searchInput" placeholder="Search terms and notes..."
                        class="search-box" style="min-width: 300px; flex: 1;">
-                <button onclick="refreshEntries()" class="btn btn-secondary">Refresh</button>
-                <button onclick="quickExport()" class="btn btn-primary" title="Export Index as PDF">
+                <button data-click="refreshEntries" class="btn btn-secondary">Refresh</button>
+                <button data-click="quickExport" class="btn btn-primary" title="Export Index as PDF">
                     <i class="fas fa-download"></i> Export
                 </button>
             </div>
             <label class="checkbox-label" style="display: flex; align-items: center; gap: 0.5rem; margin: 0; padding-bottom: 1rem; border-bottom: 1px solid var(--border-color); margin-bottom: 1rem;">
-                <input type="checkbox" id="showNotesCheckbox" checked onchange="toggleNotesDisplay()">
+                <input type="checkbox" id="showNotesCheckbox" checked data-change="toggleNotesDisplay">
                 <span>Show Notes</span>
             </label>
 
@@ -187,7 +189,7 @@
 
             <!-- Progress Statistics Collapsible Card -->
             <div class="tool-card">
-                <h3 class="collapsible-heading" onclick="toggleProgressSection('charts')">
+                <h3 class="collapsible-heading" data-click="toggleProgressSection" data-args='["charts"]'>
                     <span class="collapse-icon">▼</span> Progress Statistics
                 </h3>
                 <div id="chartsContainer" class="collapsible-container">
@@ -253,7 +255,7 @@
                         <input type="text" id="newBookPages" placeholder="500" pattern="[0-9]*" inputmode="numeric">
                     </div>
                 </div>
-                <button class="btn btn-primary" onclick="addBook()" style="margin-top: 1rem;">Add Book</button>
+                <button class="btn btn-primary" data-click="addBook" style="margin-top: 1rem;">Add Book</button>
             </div>
         </div>
         </div>
@@ -268,7 +270,7 @@
 
             <!-- Export Section -->
             <div class="tool-card">
-                <h3 class="collapsible-heading" onclick="toggleToolsSection('export')">
+                <h3 class="collapsible-heading" data-click="toggleToolsSection" data-args='["export"]'>
                     <span id="exportToggle">▶</span> Export
                 </h3>
                 <div id="exportContainer" class="collapsible-container collapsed">
@@ -290,7 +292,7 @@
                             <option value="csv">CSV</option>
                             <option value="excel">Excel</option>
                         </select>
-                        <button onclick="doExport()" class="btn btn-primary">
+                        <button data-click="doExport" class="btn btn-primary">
                             Export
                         </button>
                     </div>
@@ -299,7 +301,7 @@
 
             <!-- Import Section -->
             <div class="tool-card">
-                <h3 class="collapsible-heading" onclick="toggleToolsSection('import')">
+                <h3 class="collapsible-heading" data-click="toggleToolsSection" data-args='["import"]'>
                     <span id="importToggle">▶</span> Import from CSV
                 </h3>
                 <div id="importContainer" class="collapsible-container collapsed">
@@ -307,13 +309,13 @@
 
                     <!-- Import Tabs -->
                     <div class="import-tabs">
-                        <button class="import-tab active" onclick="switchImportTab('references')">Import References</button>
-                        <button class="import-tab" onclick="switchImportTab('notes')">Import Notes</button>
+                        <button class="import-tab active" data-click="switchImportTab" data-args='["references"]'>Import References</button>
+                        <button class="import-tab" data-click="switchImportTab" data-args='["notes"]'>Import Notes</button>
                     </div>
 
                     <!-- Import References Tab -->
                     <div id="importReferencesTab" class="import-tab-content active">
-                        <p>Paste your CSV data below. Each line can have multiple references for the same term. <a href="#" onclick="showCsvHelpModal(); return false;">Click here for more help.</a></p>
+                        <p>Paste your CSV data below. Each line can have multiple references for the same term. <a href="#" data-click="showCsvHelpModal">Click here for more help.</a></p>
                         <form id="importForm">
                             <div class="form-group">
                                 <label for="csvData">CSV Data:</label>
@@ -345,24 +347,24 @@
 
             <!-- AI Term Enrichment Section -->
             <div class="tool-card">
-                <h3 class="collapsible-heading" onclick="toggleToolsSection('ai')">
+                <h3 class="collapsible-heading" data-click="toggleToolsSection" data-args='["ai"]'>
                     <span id="aiToggle">▶</span> AI Term Enrichment
                 </h3>
                 <div id="aiContainer" class="collapsible-container collapsed">
-                    <p>Generate brief descriptions for terms without notes using AI. <a href="#" onclick="event.preventDefault(); showAiHelpModal();">Learn more</a></p>
+                    <p>Generate brief descriptions for terms without notes using AI. <a href="#" data-click="showAiHelpModal">Learn more</a></p>
 
                     <div id="aiMessage" class="message" style="margin-bottom: 1rem;"></div>
 
                     <div class="ai-actions" style="display: flex; gap: 1rem; flex-wrap: wrap;">
-                        <button type="button" class="btn" onclick="copyAiPrompt()">Copy AI Prompt</button>
-                        <button type="button" class="btn btn-primary" onclick="enrichTermsWithApi()" id="enrichApiBtn" style="display: none;">Enrich with API</button>
+                        <button type="button" class="btn" data-click="copyAiPrompt">Copy AI Prompt</button>
+                        <button type="button" class="btn btn-primary" data-click="enrichTermsWithApi" id="enrichApiBtn" style="display: none;">Enrich with API</button>
                     </div>
                 </div>
             </div>
 
             <!-- Study Mode Section -->
             <div class="tool-card">
-                <h3 class="collapsible-heading" onclick="toggleToolsSection('study')">
+                <h3 class="collapsible-heading" data-click="toggleToolsSection" data-args='["study"]'>
                     <span id="studyToggle">▶</span> Study Mode
                 </h3>
                 <div id="studyContainer" class="collapsible-container collapsed">
@@ -386,7 +388,7 @@
                                 <span>Shuffle cards</span>
                             </label>
                         </div>
-                        <button type="button" class="btn btn-primary" onclick="startStudyMode()">Start Study Session</button>
+                        <button type="button" class="btn btn-primary" data-click="startStudyMode">Start Study Session</button>
                     </div>
                 </div>
             </div>
@@ -400,11 +402,11 @@
                     <div class="study-progress">
                         <span id="studyProgress">0 / 0</span>
                     </div>
-                    <button type="button" class="btn-end-session" onclick="endStudyMode()" title="End Session">&times;</button>
+                    <button type="button" class="btn-end-session" data-click="endStudyMode" title="End Session">&times;</button>
                 </div>
 
                 <div class="flashcard-wrapper">
-                    <div class="flashcard" id="flashcard" onclick="flipFlashcard()">
+                    <div class="flashcard" id="flashcard" data-click="flipFlashcard">
                         <div class="flashcard-inner" id="flashcardInner">
                             <div class="flashcard-front">
                                 <div class="flashcard-term" id="flashcardTerm"></div>
@@ -420,8 +422,8 @@
                 </div>
 
                 <div class="study-controls">
-                    <button type="button" class="btn btn-secondary" onclick="prevFlashcard()" id="prevCardBtn">Previous</button>
-                    <button type="button" class="btn btn-primary" onclick="nextFlashcard()" id="nextCardBtn">Next</button>
+                    <button type="button" class="btn btn-secondary" data-click="prevFlashcard" id="prevCardBtn">Previous</button>
+                    <button type="button" class="btn btn-primary" data-click="nextFlashcard" id="nextCardBtn">Next</button>
                 </div>
             </div>
         </div>
@@ -436,7 +438,7 @@
 
             <!-- Index Settings Section -->
             <div class="tool-card">
-                <h3 class="collapsible-heading" onclick="toggleSettingsSection('indexSettings')">
+                <h3 class="collapsible-heading" data-click="toggleSettingsSection" data-args='["indexSettings"]'>
                     <span id="indexSettingsToggle">▶</span> Index Settings
                 </h3>
                 <div id="indexSettingsContainer" class="collapsible-container collapsed">
@@ -459,7 +461,7 @@
                             </div>
                         </div>
                     </div>
-                    <button class="btn btn-primary" onclick="saveAllSettings()">Save</button>
+                    <button class="btn btn-primary" data-click="saveAllSettings">Save</button>
 
                     <div id="customPropertiesTable" class="custom-properties-table" style="margin-top: 1rem;">
                         <!-- Properties will be loaded here -->
@@ -469,7 +471,7 @@
 
             <!-- Appearance Section -->
             <div class="tool-card">
-                <h3 class="collapsible-heading" onclick="toggleSettingsSection('appearance')">
+                <h3 class="collapsible-heading" data-click="toggleSettingsSection" data-args='["appearance"]'>
                     <span id="appearanceToggle">▶</span> Appearance
                 </h3>
                 <div id="appearanceContainer" class="collapsible-container collapsed">
@@ -477,7 +479,7 @@
                     <div id="colorSchemeMessage" class="message"></div>
                     <div class="form-group">
                         <label for="colorScheme">Accent Color:</label>
-                        <select id="colorScheme" class="color-scheme-select" onchange="changeColorScheme()">
+                        <select id="colorScheme" class="color-scheme-select" data-change="changeColorScheme">
                             <option value="#87AE73" data-name="Sage" style="background-color: #87AE73;">Sage</option>
                             <option value="#9ca3af" data-name="Slate Grey" style="background-color: #9ca3af;">Slate Grey</option>
                             <option value="#f2849e" data-name="Coral Pink" style="background-color: #f2849e;">Coral Pink</option>
@@ -492,7 +494,7 @@
 
             <!-- Index Management Section -->
             <div class="tool-card">
-                <h3 class="collapsible-heading" onclick="toggleSettingsSection('indexManagement')">
+                <h3 class="collapsible-heading" data-click="toggleSettingsSection" data-args='["indexManagement"]'>
                     <span id="indexManagementToggle">▶</span> Index Management
                 </h3>
                 <div id="indexManagementContainer" class="collapsible-container collapsed">
@@ -507,13 +509,13 @@
                             <option value="archive">Archive Index</option>
                         </select>
                     </div>
-                    <button class="btn btn-primary" onclick="executeIndexManagementAction()">Go</button>
+                    <button class="btn btn-primary" data-click="executeIndexManagementAction">Go</button>
                 </div>
             </div>
 
             <!-- AI Features Section -->
             <div class="tool-card">
-                <h3 class="collapsible-heading" onclick="toggleSettingsSection('aiFeatures')">
+                <h3 class="collapsible-heading" data-click="toggleSettingsSection" data-args='["aiFeatures"]'>
                     <span id="aiFeaturesToggle">▶</span> AI Features
                 </h3>
                 <div id="aiFeaturesContainer" class="collapsible-container collapsed">
@@ -522,7 +524,7 @@
 
                     <div class="form-group">
                         <label for="aiProvider">AI Provider:</label>
-                        <select id="aiProvider" class="ref-input" style="width: 100%;">
+                        <select id="aiProvider" data-change="updateAiKeyStatus" class="ref-input" style="width: 100%;">
                             <option value="">-- Select Provider --</option>
                             <option value="anthropic">Anthropic (Claude)</option>
                             <option value="openai">OpenAI (ChatGPT)</option>
@@ -533,8 +535,9 @@
                         <label for="aiApiKey">API Key:</label>
                         <div style="display: flex; gap: 0.5rem;">
                             <input type="password" id="aiApiKey" class="ref-input" style="flex: 1;" placeholder="Enter your API key">
-                            <button type="button" class="btn btn-secondary" onclick="validateAiApiKey()" id="validateKeyBtn">Validate</button>
+                            <button type="button" class="btn btn-secondary" data-click="validateAiApiKey" id="validateKeyBtn">Validate</button>
                         </div>
+                        <small id="aiKeyStatus" style="display: block; margin-top: 0.25rem;"></small>
                         <small id="apiKeyValidationStatus" style="display: none; margin-top: 0.25rem;"></small>
                     </div>
 
@@ -545,8 +548,8 @@
                     <small id="enableAiHint" style="display: block; margin-bottom: 1rem;">To enable automated AI features you must first save an API key.</small>
 
                     <div style="display: flex; gap: 1rem;">
-                        <button type="button" class="btn btn-primary" onclick="saveAiSettings()">Save</button>
-                        <button type="button" class="btn btn-secondary" onclick="clearAiApiKey()">Clear API Key</button>
+                        <button type="button" class="btn btn-primary" data-click="saveAiSettings">Save</button>
+                        <button type="button" class="btn btn-secondary" data-click="clearAiApiKey">Clear API Key</button>
                     </div>
                 </div>
             </div>
@@ -558,7 +561,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Edit Reference</h2>
-                    <button class="modal-close" onclick="closeEditModal()">&times;</button>
+                    <button class="modal-close" data-click="closeEditModal">&times;</button>
                 </div>
                 <form id="editForm">
                     <div class="form-group">
@@ -595,8 +598,8 @@
 
                     <div class="modal-actions">
                         <button type="submit" class="btn btn-primary">Update</button>
-                        <button type="button" class="btn btn-danger" onclick="deleteReferenceFromModal()">Delete</button>
-                        <button type="button" class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+                        <button type="button" class="btn btn-danger" data-click="deleteReferenceFromModal">Delete</button>
+                        <button type="button" class="btn btn-secondary" data-click="closeEditModal">Cancel</button>
                     </div>
                 </form>
             </div>
@@ -607,7 +610,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Edit Notes</h2>
-                    <button class="modal-close" onclick="closeEditNotesModal()">&times;</button>
+                    <button class="modal-close" data-click="closeEditNotesModal">&times;</button>
                 </div>
                 <form id="editNotesForm">
                     <div class="form-group">
@@ -623,8 +626,8 @@
 
                     <div class="modal-actions">
                         <button type="submit" class="btn btn-primary">Update</button>
-                        <button type="button" class="btn btn-danger" onclick="deleteNotesFromModal()">Delete Notes</button>
-                        <button type="button" class="btn btn-secondary" onclick="closeEditNotesModal()">Cancel</button>
+                        <button type="button" class="btn btn-danger" data-click="deleteNotesFromModal">Delete Notes</button>
+                        <button type="button" class="btn btn-secondary" data-click="closeEditNotesModal">Cancel</button>
                     </div>
                 </form>
             </div>
@@ -635,18 +638,18 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2 id="gapActionTitle">Missing Pages</h2>
-                    <button class="modal-close" onclick="closeGapActionModal()">&times;</button>
+                    <button class="modal-close" data-click="closeGapActionModal">&times;</button>
                 </div>
                 <div style="padding: 1rem 0;">
                     <p id="gapActionMessage" style="margin-bottom: 1.5rem; color: var(--text-color);"></p>
                     <div class="modal-actions" style="justify-content: center; gap: 1rem;">
-                        <button type="button" class="btn btn-primary" onclick="gapActionCreateReference()">
+                        <button type="button" class="btn btn-primary" data-click="gapActionCreateReference">
                             Create Reference
                         </button>
-                        <button type="button" class="btn btn-secondary" onclick="gapActionExclude()">
+                        <button type="button" class="btn btn-secondary" data-click="gapActionExclude">
                             Exclude from Analysis
                         </button>
-                        <button type="button" class="btn btn-secondary" onclick="closeGapActionModal()">
+                        <button type="button" class="btn btn-secondary" data-click="closeGapActionModal">
                             Cancel
                         </button>
                     </div>
@@ -659,15 +662,15 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2 id="reincludeTitle">Re-include Pages</h2>
-                    <button class="modal-close" onclick="closeReincludeModal()">&times;</button>
+                    <button class="modal-close" data-click="closeReincludeModal">&times;</button>
                 </div>
                 <div style="padding: 1rem 0;">
                     <p id="reincludeMessage" style="margin-bottom: 1.5rem; color: var(--text-color);"></p>
                     <div class="modal-actions" style="justify-content: center; gap: 1rem;">
-                        <button type="button" class="btn btn-primary" onclick="confirmReinclude()">
+                        <button type="button" class="btn btn-primary" data-click="confirmReinclude">
                             ✓ Re-include Pages
                         </button>
-                        <button type="button" class="btn btn-secondary" onclick="closeReincludeModal()">
+                        <button type="button" class="btn btn-secondary" data-click="closeReincludeModal">
                             Cancel
                         </button>
                     </div>
@@ -680,7 +683,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Edit Book</h2>
-                    <button class="modal-close" onclick="closeEditBookModal()">&times;</button>
+                    <button class="modal-close" data-click="closeEditBookModal">&times;</button>
                 </div>
                 <form id="editBookForm">
                     <input type="hidden" id="editBookOldNumber" name="editBookOldNumber">
@@ -703,8 +706,8 @@
 
                     <div class="modal-actions">
                         <button type="submit" class="btn btn-primary">Update Book</button>
-                        <button type="button" class="btn btn-danger" onclick="deleteBookFromModal()">Delete Book</button>
-                        <button type="button" class="btn btn-secondary" onclick="closeEditBookModal()">Cancel</button>
+                        <button type="button" class="btn btn-danger" data-click="deleteBookFromModal">Delete Book</button>
+                        <button type="button" class="btn btn-secondary" data-click="closeEditBookModal">Cancel</button>
                     </div>
                 </form>
             </div>
@@ -715,7 +718,7 @@
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Add New Book</h2>
-                    <button class="modal-close" onclick="closeAddBookModal()">&times;</button>
+                    <button class="modal-close" data-click="closeAddBookModal">&times;</button>
                 </div>
                 <form id="addBookModalForm">
                     <input type="hidden" id="addBookSource" name="addBookSource">
@@ -738,7 +741,7 @@
 
                     <div class="modal-actions">
                         <button type="submit" class="btn btn-primary">Add Book</button>
-                        <button type="button" class="btn btn-secondary" onclick="closeAddBookModal()">Cancel</button>
+                        <button type="button" class="btn btn-secondary" data-click="closeAddBookModal">Cancel</button>
                     </div>
                 </form>
             </div>
@@ -749,7 +752,7 @@
             <div class="modal-content" style="max-width: 700px;">
                 <div class="modal-header">
                     <h2>About Page Sage</h2>
-                    <button class="modal-close" onclick="closeAboutModal()">&times;</button>
+                    <button class="modal-close" data-click="closeAboutModal">&times;</button>
                 </div>
                 <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
                     <p style="font-size: 1.2em; margin-bottom: 0.5em;"><strong>Page Sage</strong></p>
@@ -772,18 +775,18 @@
                         <li style="margin-bottom: 0.5em;"><strong>Multi-book Index Management</strong> - Track multiple books with custom metadata (author, publisher, edition)</li>
                         <li style="margin-bottom: 0.5em;"><strong>Term Tracking with Notes</strong> - Add study notes to any term for flashcard-based review</li>
                         <li style="margin-bottom: 0.5em;"><strong>Gap Analysis</strong> - Identify unindexed pages and exclude pages from analysis (front matter, etc.)</li>
-                        <li style="margin-bottom: 0.5em;"><strong>Multiple Export Formats</strong> - Export to LaTeX, PDF, Markdown, or plain text</li>
+                        <li style="margin-bottom: 0.5em;"><strong>Multiple Export Formats</strong> - Export to PDF, Excel, CSV, LaTeX, Markdown, or plain text</li>
                         <li style="margin-bottom: 0.5em;"><strong>Progress Charts</strong> - Visual dashboards showing overall progress, term density by book, book completion comparison, and gap distribution</li>
 						<li style="margin-bottom: 0.5em;"><strong>Study Mode</strong> - Flashcard-based review with keyboard shortcuts</li>
-                        <li style="margin-bottom: 0.5em;"><strong>AI Integration</strong> - Optional AI-powered note generation (requires API key)</li>
+                        <li style="margin-bottom: 0.5em;"><strong>AI Integration</strong> - Optional AI-powered note generation, with API keys kept in your system keychain</li>
                         <li style="margin-bottom: 0.5em;"><strong>Multiple Indexes</strong> - Create, switch between, backup, and archive separate indexes</li>
                         <li style="margin-bottom: 0.5em;"><strong>Customizable Appearance</strong> - Choose from multiple accent colors</li>
-                        <li style="margin-bottom: 0.5em;"><strong>Works Completely Offline</strong> - No internet required, no tracking, no cloud dependencies</li>
+                        <li style="margin-bottom: 0.5em;"><strong>Works Offline</strong> - Your index stays on your computer, with no tracking. Only the progress charts and optional AI features need internet</li>
                     </ul>
 
                     <h3 style="margin-top: 1.5em; margin-bottom: 0.75em; color: var(--text-color);">Technology</h3>
                     <p style="margin-bottom: 1em;">
-                        Built with Python Flask, SQLite, vanilla JavaScript, and ApexCharts for progress visualizations. No frameworks, no tracking, no cloud dependencies.
+                        Built with Python Flask, SQLite, vanilla JavaScript, and ApexCharts for progress visualizations. No frameworks and no tracking.
                     </p>
 
                     <h3 style="margin-top: 1.5em; margin-bottom: 0.75em; color: var(--text-color);">Created For</h3>
@@ -796,7 +799,7 @@
                     </p>
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-secondary" onclick="closeAboutModal()">Close</button>
+                    <button type="button" class="btn btn-secondary" data-click="closeAboutModal">Close</button>
                 </div>
             </div>
         </div>
@@ -806,7 +809,7 @@
             <div class="modal-content" style="max-width: 700px;">
                 <div class="modal-header">
                     <h2>Help & Keyboard Shortcuts</h2>
-                    <button class="modal-close" onclick="closeHelpModal()">&times;</button>
+                    <button class="modal-close" data-click="closeHelpModal">&times;</button>
                 </div>
                 <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
                     <h3 style="margin-top: 0; margin-bottom: 1em; color: var(--text-color);">Keyboard Shortcuts</h3>
@@ -821,6 +824,10 @@
                             <tr style="border-bottom: 1px solid var(--border-color);">
                                 <td style="padding: 0.75em 1em;"><code style="background: var(--hover-color); padding: 0.2em 0.5em; border-radius: 3px;">1-6</code></td>
                                 <td style="padding: 0.75em 1em;">Navigate to tabs (1=Add Entry, 2=View References, 3=Progress, 4=Books, 5=Tools, 6=Settings)</td>
+                            </tr>
+                            <tr style="border-bottom: 1px solid var(--border-color);">
+                                <td style="padding: 0.75em 1em;"><code style="background: var(--hover-color); padding: 0.2em 0.5em; border-radius: 3px;">0</code></td>
+                                <td style="padding: 0.75em 1em;">Open the index switcher</td>
                             </tr>
                             <tr style="border-bottom: 1px solid var(--border-color);">
                                 <td style="padding: 0.75em 1em;"><code style="background: var(--hover-color); padding: 0.2em 0.5em; border-radius: 3px;">/</code></td>
@@ -863,9 +870,17 @@
                         <li style="margin-bottom: 0.5em;">Backup your index regularly from Settings → Index Management</li>
                         <li style="margin-bottom: 0.5em;">Click on chart elements to see full book names in tooltips</li>
                     </ul>
+
+                    <h3 style="margin-top: 1.5em; margin-bottom: 1em; color: var(--text-color);">Privacy &amp; Security</h3>
+                    <ul style="list-style: disc; padding-left: 1.5em;">
+                        <li style="margin-bottom: 0.5em;">Your indexes are stored on this computer, and only this computer can connect to Page Sage</li>
+                        <li style="margin-bottom: 0.5em;">AI keys are stored in your system keychain, never in index files or backups. Without a keychain, a key is kept only until Page Sage closes</li>
+                        <li style="margin-bottom: 0.5em;">The progress charts and page font load from the internet. AI features send your index name and terms without notes to the provider you choose</li>
+                        <li style="margin-bottom: 0.5em;">Index files are not encrypted, so store backups somewhere private</li>
+                    </ul>
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-secondary" onclick="closeHelpModal()">Close</button>
+                    <button type="button" class="btn btn-secondary" data-click="closeHelpModal">Close</button>
                 </div>
             </div>
         </div>
@@ -875,7 +890,7 @@
             <div class="modal-content" style="max-width: 750px;">
                 <div class="modal-header">
                     <h2>Getting Started with Page Sage</h2>
-                    <button class="modal-close" onclick="closeHowToUseModal()">&times;</button>
+                    <button class="modal-close" data-click="closeHowToUseModal">&times;</button>
                 </div>
                 <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
                     <h3 style="margin-top: 0; margin-bottom: 1em; color: var(--text-color);">The Open-Book Exam Challenge</h3>
@@ -917,7 +932,7 @@
                     <p style="margin-bottom: 1em;">Use <strong>Tools → Study Mode</strong> to review your terms as flashcards before exam day.</p>
 
                     <h4 style="margin-top: 1em; margin-bottom: 0.5em; font-size: 1em; color: var(--secondary-color);">5. Export Your Index</h4>
-                    <p style="margin-bottom: 1.5em;">Use the <strong>Tools</strong> tab to export your index to PDF, LaTeX, Markdown, or plain text formats.</p>
+                    <p style="margin-bottom: 1.5em;">Use the <strong>Tools</strong> tab to export your index to PDF, Excel, CSV, LaTeX, Markdown, or plain text.</p>
 
                     <h3 style="margin-top: 1.5em; margin-bottom: 1em; color: var(--text-color);">Recommended Workflow</h3>
 
@@ -964,7 +979,7 @@
                     </p>
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-secondary" onclick="closeHowToUseModal()">Close</button>
+                    <button type="button" class="btn btn-secondary" data-click="closeHowToUseModal">Close</button>
                 </div>
             </div>
         </div>
@@ -974,7 +989,7 @@
             <div class="modal-content" style="max-width: 800px;">
                 <div class="modal-header">
                     <h2>CLI Reference</h2>
-                    <button class="modal-close" onclick="closeCliModal()">&times;</button>
+                    <button class="modal-close" data-click="closeCliModal">&times;</button>
                 </div>
                 <div class="modal-body" style="font-family: 'Source Sans Pro', monospace; max-height: 70vh; overflow-y: auto;">
                     <pre style="background: var(--bg-color); padding: 1.5em; border-radius: 8px; overflow-x: auto; font-size: 0.9em; line-height: 1.6; white-space: pre-wrap; word-wrap: break-word;">
@@ -1052,7 +1067,8 @@
         Options:
             -o, --output FILE   Output filename (default: index.txt)
             -f, --format FMT    Output format: latex, plain, markdown, pdf
-                               (default: latex)
+                               (default: latex). Excel and CSV are
+                               available in the web interface
             -t, --title TEXT    Index title (default: Index)
 
         Examples:
@@ -1073,6 +1089,8 @@
     Use the -d option to specify a different database file.
 
     The same database can be used with both the CLI and web interface.
+    The web interface keeps its indexes in the 'databases' folder, for example:
+        python index_cli.py -d databases/index_My_Index.db list
 
 <strong>EXAMPLES</strong>
     # Create a new index and add entries
@@ -1098,7 +1116,7 @@
                     </pre>
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-secondary" onclick="closeCliModal()">Close</button>
+                    <button type="button" class="btn btn-secondary" data-click="closeCliModal">Close</button>
                 </div>
             </div>
         </div>
@@ -1108,10 +1126,10 @@
             <div class="modal-content" style="max-width: 600px;">
                 <div class="modal-header">
                     <h2>CSV Format Help</h2>
-                    <button class="modal-close" onclick="closeCsvHelpModal()">&times;</button>
+                    <button class="modal-close" data-click="closeCsvHelpModal">&times;</button>
                 </div>
                 <div class="modal-body">
-                    <p style="margin-bottom: 1.5em;">Use this tool to bulk import term references from CSV-formatted data.</p>
+                    <p style="margin-bottom: 1.5em;">Use this tool to bulk import references or notes from CSV-formatted data, including files exported from Page Sage. A header row is skipped.</p>
 
                     <h3 style="margin-top: 0; margin-bottom: 1em; color: var(--text-color);">Format</h3>
                     <p style="margin-bottom: 1em;"><code style="background: #f5f5f5; padding: 0.2em 0.5em; border-radius: 3px;">term,reference1,reference2,...</code></p>
@@ -1139,9 +1157,14 @@
                             </tr>
                         </tbody>
                     </table>
+
+                    <h3 style="margin-top: 1.5em; margin-bottom: 1em; color: var(--text-color);">Notes</h3>
+                    <p style="margin-bottom: 1em;"><code style="background: #f5f5f5; padding: 0.2em 0.5em; border-radius: 3px;">term,note</code> or <code style="background: #f5f5f5; padding: 0.2em 0.5em; border-radius: 3px;">term,"note, with commas"</code></p>
+                    <p style="margin-bottom: 1em;">Importing a note replaces the term's current note.</p>
+                    <p style="margin-bottom: 1em; font-size: 0.9em;">Exported CSV files put an apostrophe before text starting with <code>=</code>, <code>+</code>, <code>-</code> or <code>@</code>, so spreadsheets don't run it as a formula. Page Sage removes it on import.</p>
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-secondary" onclick="closeCsvHelpModal()">Close</button>
+                    <button type="button" class="btn btn-secondary" data-click="closeCsvHelpModal">Close</button>
                 </div>
             </div>
         </div>
@@ -1151,7 +1174,7 @@
             <div class="modal-content" style="max-width: 650px;">
                 <div class="modal-header">
                     <h2>AI Term Enrichment Help</h2>
-                    <button class="modal-close" onclick="closeAiHelpModal()">&times;</button>
+                    <button class="modal-close" data-click="closeAiHelpModal">&times;</button>
                 </div>
                 <div class="modal-body">
                     <p style="margin-bottom: 1.5em;">Use AI to generate brief descriptions for your index terms. There are two ways to use this feature:</p>
@@ -1171,10 +1194,11 @@
                     <p style="margin-bottom: 0.5em;">For users with API access to Claude or OpenAI.</p>
                     <ol style="padding-left: 1.5em; margin-bottom: 1em;">
                         <li style="margin-bottom: 0.5em;">Go to <strong>Settings → AI Features</strong></li>
-                        <li style="margin-bottom: 0.5em;">Select your AI Provider and enter your API key</li>
-                        <li style="margin-bottom: 0.5em;">Check <strong>Enable AI features</strong> and save</li>
+                        <li style="margin-bottom: 0.5em;">Select your AI Provider, enter your API key and click <strong>Save</strong>. The key goes into your system keychain</li>
+                        <li style="margin-bottom: 0.5em;">Check <strong>Enable AI features</strong> and save again</li>
                         <li style="margin-bottom: 0.5em;">Return here and click <strong>Enrich with API</strong> to automatically generate descriptions</li>
                     </ol>
+                    <p style="margin-bottom: 1em; font-size: 0.9em;">This needs the provider's Python package: <code>pip install anthropic</code> or <code>pip install openai</code>. Instead of saving a key, you can set <code>ANTHROPIC_API_KEY</code> or <code>OPENAI_API_KEY</code> before starting Page Sage.</p>
                     <p style="margin-bottom: 1.5em; font-size: 0.9em; color: var(--secondary-color);">We optimize your API usage by processing terms in bulk and using cost-effective models that deliver great results at lower cost.</p>
 
                     <p style="margin-top: 1.5em; padding: 0.75em; background: rgba(var(--secondary-color-rgb, 156, 163, 175), 0.1); border-radius: 4px; font-size: 0.9em;">
@@ -1182,7 +1206,7 @@
                     </p>
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-secondary" onclick="closeAiHelpModal()">Close</button>
+                    <button type="button" class="btn btn-secondary" data-click="closeAiHelpModal">Close</button>
                 </div>
             </div>
         </div>
@@ -1192,9 +1216,9 @@
             <div class="modal-content" style="max-width: 500px;">
                 <div class="modal-header">
                     <h2>Edit Custom Property</h2>
-                    <button class="modal-close" onclick="closeEditPropertyModal()">&times;</button>
+                    <button class="modal-close" data-click="closeEditPropertyModal">&times;</button>
                 </div>
-                <form id="editPropertyForm" onsubmit="saveEditedProperty(event)">
+                <form id="editPropertyForm" data-submit="saveEditedProperty">
                     <div class="modal-body">
                         <input type="hidden" id="editPropertyModalId" value="">
                         <div class="form-group">
@@ -1208,8 +1232,8 @@
                     </div>
                     <div class="modal-actions">
                         <button type="submit" class="btn btn-primary">Save</button>
-                        <button type="button" class="btn btn-danger" onclick="deletePropertyFromModal()">Delete</button>
-                        <button type="button" class="btn btn-secondary" onclick="closeEditPropertyModal()">Cancel</button>
+                        <button type="button" class="btn btn-danger" data-click="deletePropertyFromModal">Delete</button>
+                        <button type="button" class="btn btn-secondary" data-click="closeEditPropertyModal">Cancel</button>
                     </div>
                 </form>
             </div>
@@ -1220,9 +1244,9 @@
             <div class="modal-content" style="max-width: 500px;">
                 <div class="modal-header">
                     <h2>Edit Book Metadata</h2>
-                    <button class="modal-close" onclick="closeEditBookPropertyModal()">&times;</button>
+                    <button class="modal-close" data-click="closeEditBookPropertyModal">&times;</button>
                 </div>
-                <form id="editBookPropertyForm" onsubmit="saveEditedBookProperty(event)">
+                <form id="editBookPropertyForm" data-submit="saveEditedBookProperty">
                     <div class="modal-body">
                         <input type="hidden" id="editBookPropertyModalId" value="">
                         <input type="hidden" id="editBookPropertyModalBookNumber" value="">
@@ -1237,8 +1261,8 @@
                     </div>
                     <div class="modal-actions">
                         <button type="submit" class="btn btn-primary">Save</button>
-                        <button type="button" class="btn btn-danger" onclick="deleteBookPropertyFromModal()">Delete</button>
-                        <button type="button" class="btn btn-secondary" onclick="closeEditBookPropertyModal()">Cancel</button>
+                        <button type="button" class="btn btn-danger" data-click="deleteBookPropertyFromModal">Delete</button>
+                        <button type="button" class="btn btn-secondary" data-click="closeEditBookPropertyModal">Cancel</button>
                     </div>
                 </form>
             </div>
@@ -1249,7 +1273,7 @@
             <div class="modal-content" style="max-width: 500px;">
                 <div class="modal-header">
                     <h2>Import Index</h2>
-                    <button class="modal-close" onclick="closeImportDatabaseModal()">&times;</button>
+                    <button class="modal-close" data-click="closeImportDatabaseModal">&times;</button>
                 </div>
                 <div class="modal-body">
                     <p>Upload an existing Page Sage index file (.db)</p>
@@ -1261,7 +1285,7 @@
                         </div>
                         <div class="modal-actions">
                             <button type="submit" class="btn btn-primary">Import</button>
-                            <button type="button" class="btn btn-secondary" onclick="closeImportDatabaseModal()">Cancel</button>
+                            <button type="button" class="btn btn-secondary" data-click="closeImportDatabaseModal">Cancel</button>
                         </div>
                     </form>
                 </div>
@@ -1273,7 +1297,7 @@
             <div class="modal-content" style="max-width: 500px;">
                 <div class="modal-header">
                     <h2>Create New Index</h2>
-                    <button class="modal-close" onclick="closeCreateDatabaseModal()">&times;</button>
+                    <button class="modal-close" data-click="closeCreateDatabaseModal">&times;</button>
                 </div>
                 <div class="modal-body">
                     <p>Create a new empty index</p>
@@ -1285,7 +1309,7 @@
                         </div>
                         <div class="modal-actions">
                             <button type="submit" class="btn btn-primary">Create</button>
-                            <button type="button" class="btn btn-secondary" onclick="closeCreateDatabaseModal()">Cancel</button>
+                            <button type="button" class="btn btn-secondary" data-click="closeCreateDatabaseModal">Cancel</button>
                         </div>
                     </form>
                 </div>
@@ -1297,11 +1321,11 @@
             <div class="modal-content" style="max-width: 500px;">
                 <div class="modal-header">
                     <h2>Create New Index</h2>
-                    <button class="modal-close" onclick="closeCreateIndexModal()">&times;</button>
+                    <button class="modal-close" data-click="closeCreateIndexModal">&times;</button>
                 </div>
                 <div class="modal-body">
                     <div id="createIndexMessage" class="message"></div>
-                    <form id="createIndexForm" onsubmit="submitCreateIndex(event)">
+                    <form id="createIndexForm" data-submit="submitCreateIndex">
                         <div class="form-group">
                             <label for="createIndexName">Index Name:</label>
                             <input type="text" id="createIndexName" placeholder="e.g., CFA Level 2, GIAC GSEC" required>
@@ -1327,7 +1351,7 @@
 
                         <div class="modal-actions">
                             <button type="submit" class="btn btn-primary">Create Index</button>
-                            <button type="button" class="btn btn-secondary" onclick="closeCreateIndexModal()">Cancel</button>
+                            <button type="button" class="btn btn-secondary" data-click="closeCreateIndexModal">Cancel</button>
                         </div>
                     </form>
                 </div>
@@ -1348,7 +1372,7 @@
                     <div class="get-started-options">
                         <!-- Create New Index -->
                         <div class="get-started-option-group">
-                            <button type="button" class="btn get-started-btn" onclick="toggleGetStartedSection('create')">Create a new index</button>
+                            <button type="button" class="btn get-started-btn" data-click="toggleGetStartedSection" data-args='["create"]'>Create a new index</button>
                             <div id="getStartedCreateSection" class="get-started-section">
                                 <form id="getStartedForm">
                                     <div class="form-group">
@@ -1387,22 +1411,22 @@
 
                         <!-- Import Existing -->
                         <div class="get-started-option-group">
-                            <button type="button" class="btn get-started-btn" onclick="toggleGetStartedSection('import')">Import an existing index</button>
+                            <button type="button" class="btn get-started-btn" data-click="toggleGetStartedSection" data-args='["import"]'>Import an existing index</button>
                             <div id="getStartedImportSection" class="get-started-section">
                                 <p>Import an existing .db index file from your computer.</p>
                                 <div class="modal-actions" style="margin-top: 1em;">
-                                    <button type="button" class="btn btn-primary" onclick="closeGetStartedModal(); showImportDatabaseModal();">Select File to Import</button>
+                                    <button type="button" class="btn btn-primary" data-click="openImportFromGetStarted">Select File to Import</button>
                                 </div>
                             </div>
                         </div>
 
                         <!-- Demo Index -->
                         <div class="get-started-option-group">
-                            <button type="button" class="btn get-started-btn" onclick="toggleGetStartedSection('demo')">Load up a demo index</button>
+                            <button type="button" class="btn get-started-btn" data-click="toggleGetStartedSection" data-args='["demo"]'>Load up a demo index</button>
                             <div id="getStartedDemoSection" class="get-started-section">
                                 <p>Load a demo index with sample entries to explore the features.</p>
                                 <div class="modal-actions" style="margin-top: 1em;">
-                                    <button type="button" class="btn btn-primary" onclick="loadDemoIndex()">Load Demo Index</button>
+                                    <button type="button" class="btn btn-primary" data-click="loadDemoIndex">Load Demo Index</button>
                                 </div>
                             </div>
                         </div>
@@ -1427,18 +1451,18 @@
             <h3><span id="rotatingTagline">Build your exam reference, fast</span></h3>
             <ul>				
                 <!-- Mobile Quick Access (hidden on desktop) -->
-                <li class="mobile-only"><a href="#" onclick="menuNavigate('add'); return false;">Add Entry</a></li>
-                <li class="mobile-only"><a href="#" onclick="menuNavigate('view'); return false;">View Index</a></li>
-                <li class="mobile-only"><a href="#" onclick="menuNavigate('progress'); return false;">My Progress</a></li>
-                <li class="mobile-only"><a href="#" onclick="menuNavigate('books'); return false;">Books</a></li>
-                <li class="mobile-only"><a href="#" onclick="menuNavigate('tools'); return false;">Tools</a></li>
-                <li class="mobile-only"><a href="#" onclick="menuNavigate('settings'); return false;">Settings</a></li>
+                <li class="mobile-only"><a href="#" data-click="menuNavigate" data-args='["add"]'>Add Entry</a></li>
+                <li class="mobile-only"><a href="#" data-click="menuNavigate" data-args='["view"]'>View Index</a></li>
+                <li class="mobile-only"><a href="#" data-click="menuNavigate" data-args='["progress"]'>My Progress</a></li>
+                <li class="mobile-only"><a href="#" data-click="menuNavigate" data-args='["books"]'>Books</a></li>
+                <li class="mobile-only"><a href="#" data-click="menuNavigate" data-args='["tools"]'>Tools</a></li>
+                <li class="mobile-only"><a href="#" data-click="menuNavigate" data-args='["settings"]'>Settings</a></li>
 
                 <!-- Info links (all devices) -->
-                <li><a href="#" onclick="showAboutModal(); return false;">About</a></li>
-                <li><a href="#" onclick="showHowToUseModal(); return false;">Getting started</a></li>
-                <li><a href="#" onclick="showHelpModal(); return false;">Help</a></li>
-                <li><a href="#" onclick="showCliModal(); return false;">CLI Reference</a></li>
+                <li><a href="#" data-click="showAboutModal">About</a></li>
+                <li><a href="#" data-click="showHowToUseModal">Getting started</a></li>
+                <li><a href="#" data-click="showHelpModal">Help</a></li>
+                <li><a href="#" data-click="showCliModal">CLI Reference</a></li>
                 <li><a href="https://github.com/iamsgtbaker/PageSage" target="_blank" rel="noopener">GitHub</a></li>
                 <li><a href="https://buymeacoffee.com/iamsgtbaker" title="Did Page Sage help get your exam pass? Show your appreciation by donating a few bucks." target="_blank" rel="noopener">☕ Buy me a coffee</a></li>
             </ul>

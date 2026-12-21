@@ -28,6 +28,115 @@ function normalizeFirstLetter(text) {
     return '#';
 }
 
+// ===================================
+// Event handling
+// ===================================
+
+// The page has no inline scripts, so the Content Security Policy can block any
+// that get injected. Elements name a handler instead, for example:
+//   <button data-click="switchTab" data-args='["books"]'>
+// Only the functions listed here can be called that way.
+const ACTIONS = {
+    addBook,
+    addBookProperty,
+    addEntryFromSearch,
+    changeColorScheme,
+    clearAiApiKey,
+    closeAboutModal,
+    closeAddBookModal,
+    closeAiHelpModal,
+    closeCliModal,
+    closeCreateDatabaseModal,
+    closeCreateIndexModal,
+    closeCsvHelpModal,
+    closeEditBookModal,
+    closeEditBookPropertyModal,
+    closeEditModal,
+    closeEditNotesModal,
+    closeEditPropertyModal,
+    closeGapActionModal,
+    closeHelpModal,
+    closeHowToUseModal,
+    closeImportDatabaseModal,
+    closeReincludeModal,
+    confirmReinclude,
+    copyAiPrompt,
+    deleteBookFromModal,
+    deleteBookPropertyFromModal,
+    deleteNotesFromModal,
+    deletePropertyFromModal,
+    deleteReferenceFromModal,
+    doExport,
+    editBook,
+    editEntry,
+    endStudyMode,
+    enrichTermsWithApi,
+    executeIndexManagementAction,
+    filterByLetter,
+    flipFlashcard,
+    gapActionCreateReference,
+    gapActionExclude,
+    handleGapRangeClick,
+    loadDemoIndex,
+    menuNavigate,
+    nextFlashcard,
+    openEditBookPropertyModal,
+    openEditPropertyModal,
+    openImportFromGetStarted,
+    prevFlashcard,
+    quickExport,
+    refreshEntries,
+    reincludeGapRange,
+    restartStudySession,
+    saveAiSettings,
+    saveAllSettings,
+    saveEditedBookProperty,
+    saveEditedProperty,
+    showAboutModal,
+    showAiHelpModal,
+    showCliModal,
+    showCreateIndexModal,
+    showCsvHelpModal,
+    showDatabaseSwitcher,
+    showHelpModal,
+    showHowToUseModal,
+    showMoreRecentEntries,
+    startStudyMode,
+    submitCreateIndex,
+    switchDatabase,
+    switchImportTab,
+    switchTab,
+    toggleBookExpand,
+    toggleGapBookExpand,
+    toggleGetStartedSection,
+    toggleNotesDisplay,
+    toggleProgressSection,
+    toggleSettingsSection,
+    toggleToolsSection,
+    updateAiKeyStatus,
+    validateAiApiKey,
+};
+
+function runAction(event, attribute) {
+    const element = event.target.closest?.(`[data-${attribute}]`);
+    if (!element || element.disabled) return;
+
+    const name = element.getAttribute(`data-${attribute}`);
+    if (!Object.hasOwn(ACTIONS, name)) return;
+
+    if (attribute === 'submit') {
+        ACTIONS[name](event);
+        return;
+    }
+    if (element.tagName === 'A') event.preventDefault();
+    ACTIONS[name](...JSON.parse(element.dataset.args || '[]'));
+}
+
+// Capture phase, so handlers still run inside areas that stop propagation
+for (const type of ['click', 'change', 'submit']) {
+    document.addEventListener(type, event => runAction(event, type), true);
+}
+
 // Rotating tagline functionality
 let taglines = ["Build your exam reference, fast"];
 let currentTaglineIndex = 0;
@@ -352,8 +461,7 @@ function switchTab(tabName) {
 
     // Find and activate the correct tab button
     tabButtons.forEach(button => {
-        const onclick = button.getAttribute('onclick');
-        if (onclick && onclick.includes(`'${tabName}'`)) {
+        if (button.dataset.args === JSON.stringify([tabName])) {
             button.classList.add('active');
         }
     });
@@ -531,8 +639,7 @@ function displayRecentEntries() {
     // Create comma-separated list of clickable terms
     const termLinks = entriesToShow.map(entry => {
         const escapedTerm = escapeHtml(entry.term);
-        const escapedRef = escapeHtml(entry.reference);
-        return `<a href="#" class="recent-term-link" onclick="editEntry('${escapedTerm}', '${escapedRef}'); return false;">${escapedTerm}</a>`;
+        return `<a href="#" class="recent-term-link" data-click="editEntry" data-args="${dataArgs(entry.term, entry.reference)}">${escapedTerm}</a>`;
     });
 
     container.innerHTML = `<div class="recent-terms-comma-list">${termLinks.join(', ')}</div>`;
@@ -662,7 +769,7 @@ function buildLetterNavigation() {
     let html = '';
     sortedLetters.forEach(letter => {
         const activeClass = letter === selectedLetter ? 'active' : '';
-        html += `<button class="letter-nav-btn ${activeClass}" onclick="filterByLetter('${letter}')">${letter}</button>`;
+        html += `<button class="letter-nav-btn ${activeClass}" data-click="filterByLetter" data-args="${dataArgs(letter)}">${letter}</button>`;
     });
 
     navContainer.innerHTML = html;
@@ -1063,7 +1170,7 @@ function displayEntries(entries) {
             html = `<div class="empty-state">
                         <p>No entries found for "${escapeHtml(currentSearchQuery)}"</p>
                         <div class="empty-state-actions">
-                            <button class="btn btn-primary" onclick="addEntryFromSearch('${escapeHtml(currentSearchQuery)}')">
+                            <button class="btn btn-primary" data-click="addEntryFromSearch" data-args="${dataArgs(currentSearchQuery)}">
                                 + Add Entry for "${escapeHtml(currentSearchQuery)}"
                             </button>
                         </div>
@@ -1119,7 +1226,7 @@ function displayEntries(entries) {
             html += `<div class="entry-refs">`;
             entry.references.forEach((ref, index) => {
                 if (index > 0) html += ',';
-                html += `<span class="ref-link" onclick="editEntry('${escapeHtml(entry.term)}', '${escapeHtml(ref)}')">${escapeHtml(ref)}</span>`;
+                html += `<span class="ref-link" data-click="editEntry" data-args="${dataArgs(entry.term, ref)}">${escapeHtml(ref)}</span>`;
             });
             html += `</div>`;
 
@@ -1419,11 +1526,16 @@ function showViewEntriesMessage(text, type = 'success') {
     }, 5000);
 }
 
-// Escape HTML to prevent XSS
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+// Escape text for use in HTML content or a quoted attribute
 function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    return String(text ?? '').replace(/[&<>"']/g, char => HTML_ESCAPES[char]);
+}
+
+// Encode arguments for a data-click handler: data-args="${dataArgs(a, b)}"
+function dataArgs(...args) {
+    return escapeHtml(JSON.stringify(args));
 }
 
 // Load settings
@@ -1736,9 +1848,9 @@ function displayCustomProperties(properties) {
 
     let html = '';
     properties.forEach(prop => {
-        html += `<div class="property-row" draggable="true" data-property-id="${prop.id}">`;
+        html += `<div class="property-row" draggable="true" data-property-id="${Number(prop.id)}">`;
         html += `<span class="drag-handle">☰</span>`;
-        html += `<div class="property-row-content" onclick="openEditPropertyModal(${prop.id})">`;
+        html += `<div class="property-row-content" data-click="openEditPropertyModal" data-args="${dataArgs(Number(prop.id))}">`;
         html += `<div class="property-name">${escapeHtml(prop.property_name)}</div>`;
         html += `<div class="property-value">${escapeHtml(prop.property_value)}</div>`;
         html += `</div>`;
@@ -2037,46 +2149,36 @@ function displayBooks(books) {
     let html = '';
     books.forEach(book => {
         html += `<div class="book-item" data-book-number="${escapeHtml(book.book_number)}">`;
-        html += `<div class="book-header" onclick="toggleBookExpand(${escapeHtml(book.book_number)})">`;
+        html += `<div class="book-header" data-click="toggleBookExpand" data-args="${dataArgs(book.book_number)}">`;
         html += `<div class="book-info">`;
-        html += `<span class="book-expand-icon" id="bookExpandIcon_${book.book_number}">▶</span>`;
+        html += `<span class="book-expand-icon" id="bookExpandIcon_${escapeHtml(book.book_number)}">▶</span>`;
         html += `<span class="book-number">Book ${escapeHtml(book.book_number)}:</span>`;
         html += `<span class="book-name">${escapeHtml(book.book_name)}</span>`;
-        html += `<span class="book-pages">(${book.page_count} pages)</span>`;
+        html += `<span class="book-pages">(${escapeHtml(book.page_count)} pages)</span>`;
         html += `</div>`;
         html += `<div class="book-actions">`;
-        html += `<button class="btn btn-secondary book-edit-btn" data-number="${escapeHtml(book.book_number)}" data-name="${escapeHtml(book.book_name)}" data-pages="${book.page_count}" onclick="event.stopPropagation();">Edit</button>`;
+        html += `<button class="btn btn-secondary book-edit-btn" data-number="${escapeHtml(book.book_number)}" data-name="${escapeHtml(book.book_name)}" data-pages="${escapeHtml(book.page_count)}" data-click="editBook" data-args="${dataArgs(book.book_number, book.book_name, book.page_count)}">Edit</button>`;
         html += `</div></div>`;
-        html += `<div class="book-details" id="bookDetails_${book.book_number}" style="display: none;">`;
+        html += `<div class="book-details" id="bookDetails_${escapeHtml(book.book_number)}" style="display: none;">`;
         html += `<div class="book-metadata-section">`;
         html += `<p class="settings-help" style="margin: 0 0 0.75rem 0;">Click a property to edit, drag to reorder.</p>`;
         html += `<div class="form-row" style="display: flex; gap: 1rem; margin-bottom: 1rem;">`;
         html += `<div class="form-group" style="flex: 1; margin: 0;">`;
         html += `<label>Metadata:</label>`;
-        html += `<input type="text" id="bookPropName_${book.book_number}" placeholder="e.g., Author, Publisher">`;
+        html += `<input type="text" id="bookPropName_${escapeHtml(book.book_number)}" placeholder="e.g., Author, Publisher">`;
         html += `</div>`;
         html += `<div class="form-group" style="flex: 1; margin: 0;">`;
         html += `<label>Value:</label>`;
-        html += `<input type="text" id="bookPropValue_${book.book_number}" placeholder="e.g., John Smith">`;
+        html += `<input type="text" id="bookPropValue_${escapeHtml(book.book_number)}" placeholder="e.g., John Smith">`;
         html += `</div>`;
         html += `</div>`;
-        html += `<button class="btn btn-primary" onclick="addBookProperty(${book.book_number})">Add Metadata</button>`;
-        html += `<div class="custom-properties-table" id="bookProperties_${book.book_number}" style="margin-top: 1rem;"></div>`;
+        html += `<button class="btn btn-primary" data-click="addBookProperty" data-args="${dataArgs(book.book_number)}">Add Metadata</button>`;
+        html += `<div class="custom-properties-table" id="bookProperties_${escapeHtml(book.book_number)}" style="margin-top: 1rem;"></div>`;
         html += `</div></div></div>`;
     });
 
     container.innerHTML = html;
 
-    // Add event listeners to edit buttons
-    const editButtons = container.querySelectorAll('.book-edit-btn');
-    editButtons.forEach(button => {
-        button.addEventListener('click', function() {
-            const bookNumber = this.getAttribute('data-number');
-            const bookName = this.getAttribute('data-name');
-            const pageCount = this.getAttribute('data-pages');
-            editBook(bookNumber, bookName, pageCount);
-        });
-    });
 }
 
 // Toggle book expand/collapse
@@ -2123,9 +2225,9 @@ function displayBookProperties(bookNumber, properties) {
 
     let html = '';
     properties.forEach(prop => {
-        html += `<div class="property-row" draggable="true" data-property-id="${prop.id}" data-book-number="${bookNumber}">`;
+        html += `<div class="property-row" draggable="true" data-property-id="${Number(prop.id)}" data-book-number="${escapeHtml(bookNumber)}">`;
         html += `<span class="drag-handle">☰</span>`;
-        html += `<div class="property-row-content" onclick="openEditBookPropertyModal(${prop.id}, ${bookNumber})">`;
+        html += `<div class="property-row-content" data-click="openEditBookPropertyModal" data-args="${dataArgs(Number(prop.id), bookNumber)}">`;
         html += `<div class="property-name">${escapeHtml(prop.property_name)}</div>`;
         html += `<div class="property-value">${escapeHtml(prop.property_value)}</div>`;
         html += `</div>`;
@@ -2543,11 +2645,11 @@ function setupAutocomplete() {
             const valueLower = value.toLowerCase();
             const matchIndex = termLower.indexOf(valueLower);
 
-            let displayTerm = term;
+            let displayTerm = escapeHtml(term);
             if (matchIndex >= 0) {
-                displayTerm = term.substring(0, matchIndex) +
-                    '<strong>' + term.substring(matchIndex, matchIndex + value.length) + '</strong>' +
-                    term.substring(matchIndex + value.length);
+                displayTerm = escapeHtml(term.substring(0, matchIndex)) +
+                    '<strong>' + escapeHtml(term.substring(matchIndex, matchIndex + value.length)) + '</strong>' +
+                    escapeHtml(term.substring(matchIndex + value.length));
             }
 
             html += `<div class="autocomplete-item" data-value="${escapeHtml(term)}">${displayTerm}</div>`;
@@ -2913,10 +3015,10 @@ async function runGapAnalysis() {
             displayGapAnalysis(data.results);
             updateProgressCharts(data.results);
         } else {
-            resultsContainer.innerHTML = `<p class="empty-state error">${data.error || 'Failed to run gap analysis'}</p>`;
+            resultsContainer.innerHTML = `<p class="empty-state error">${escapeHtml(data.error || 'Failed to run gap analysis')}</p>`;
         }
     } catch (error) {
-        resultsContainer.innerHTML = `<p class="empty-state error">Error: ${error.message}</p>`;
+        resultsContainer.innerHTML = `<p class="empty-state error">Error: ${escapeHtml(error.message)}</p>`;
     }
 }
 
@@ -3107,7 +3209,7 @@ function renderProgressDensityChart(booksWithPages) {
                 const value = series[seriesIndex][dataPointIndex];
                 const fullLabel = fullLabels[dataPointIndex];
                 return '<div style="padding: 8px 12px; background: #fff; border: 1px solid #e5e7eb; border-radius: 4px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">' +
-                    '<div style="font-weight: 600; color: #585858; margin-bottom: 4px;">' + fullLabel + '</div>' +
+                    '<div style="font-weight: 600; color: #585858; margin-bottom: 4px;">' + escapeHtml(fullLabel) + '</div>' +
                     '<div style="color: #e94560;">' + value.toFixed(1) + ' terms per 100 pages</div>' +
                     '</div>';
             }
@@ -3187,7 +3289,7 @@ function renderProgressStackedBarChart(booksWithPages) {
                 const excluded = excludedData[dataPointIndex];
                 const gaps = gapsData[dataPointIndex];
                 return '<div style="padding: 8px 12px; background: #fff; border: 1px solid #e5e7eb; border-radius: 4px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">' +
-                    '<div style="font-weight: 600; color: #585858; margin-bottom: 4px;">' + fullLabel + '</div>' +
+                    '<div style="font-weight: 600; color: #585858; margin-bottom: 4px;">' + escapeHtml(fullLabel) + '</div>' +
                     '<div style="color: #4ade80;">Indexed: ' + indexed + ' pages</div>' +
                     '<div style="color: #6b7280;">Excluded: ' + excluded + ' pages</div>' +
                     '<div style="color: #ef4444;">Gaps: ' + gaps + ' pages</div>' +
@@ -3269,7 +3371,7 @@ function renderProgressTreemapChart(booksWithPages) {
                 const fullLabel = fullLabels[bookKey] || bookKey;
                 const value = dataPoint.y;
                 return '<div style="padding: 8px 12px; background: #fff; border: 1px solid #e5e7eb; border-radius: 4px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">' +
-                    '<div style="font-weight: 600; color: #585858; margin-bottom: 4px;">' + fullLabel + '</div>' +
+                    '<div style="font-weight: 600; color: #585858; margin-bottom: 4px;">' + escapeHtml(fullLabel) + '</div>' +
                     '<div style="color: #ef4444;">' + value + ' gap pages</div>' +
                     '</div>';
             }
@@ -3295,9 +3397,9 @@ function displayGapAnalysis(results) {
         const totalPages = result.page_count;
 
         html += `<div class="gap-book">`;
-        html += `<div class="gap-book-header" onclick="toggleGapBookExpand('${escapeHtml(result.book_number)}')">`;
+        html += `<div class="gap-book-header" data-click="toggleGapBookExpand" data-args="${dataArgs(result.book_number)}">`;
         html += `<div class="gap-book-info">`;
-        html += `<span class="gap-expand-icon" id="gapExpandIcon_${result.book_number}">▶</span>`;
+        html += `<span class="gap-expand-icon" id="gapExpandIcon_${escapeHtml(result.book_number)}">▶</span>`;
         html += `<h3>Book ${escapeHtml(result.book_number)}: ${escapeHtml(result.book_name)}</h3>`;
         html += `</div>`;
 
@@ -3305,10 +3407,10 @@ function displayGapAnalysis(results) {
         if (!totalPages || totalPages === 0) {
             html += `<span class="gap-header-status gap-header-warning">No page count</span>`;
             html += `</div>`; // Close gap-book-header
-            html += `<div class="gap-book-details" id="gapDetails_${result.book_number}" style="display: none;">`;
+            html += `<div class="gap-book-details" id="gapDetails_${escapeHtml(result.book_number)}" style="display: none;">`;
             html += `<div class="gap-no-pagecount">`;
             html += `<p>A page count must be set for gap analysis to be performed on this book.</p>`;
-            html += `<p><a href="#" onclick="switchTab('books'); return false;">Set page count in Books</a></p>`;
+            html += `<p><a href="#" data-click="switchTab" data-args='["books"]'>Set page count in Books</a></p>`;
             html += `</div>`;
             html += `</div>`; // Close gap-book-details
             html += `</div>`; // Close gap-book
@@ -3347,7 +3449,7 @@ function displayGapAnalysis(results) {
         html += `</div>`; // Close gap-book-header
 
         // Collapsible details section
-        html += `<div class="gap-book-details" id="gapDetails_${result.book_number}" style="display: none;">`;
+        html += `<div class="gap-book-details" id="gapDetails_${escapeHtml(result.book_number)}" style="display: none;">`;
 
         const exclusionCount = (result.excluded || []).length;
 
@@ -3374,7 +3476,7 @@ function displayGapAnalysis(results) {
                 html += `<div class="gap-list">`;
                 html += `<strong>Missing pages:</strong> `;
                 html += result.gaps.map(gap =>
-                    `<span class="gap-range clickable" onclick="handleGapRangeClick('${escapeHtml(result.book_number)}', '${escapeHtml(gap)}')">${escapeHtml(gap)}</span>`
+                    `<span class="gap-range clickable" data-click="handleGapRangeClick" data-args="${dataArgs(result.book_number, gap)}">${escapeHtml(gap)}</span>`
                 ).join(', ');
                 html += `</div>`;
             }
@@ -3383,7 +3485,7 @@ function displayGapAnalysis(results) {
                 html += `<div class="gap-list excluded-list">`;
                 html += `<strong>Page exclusions:</strong> `;
                 html += result.excluded.map(gap =>
-                    `<span class="gap-range excluded clickable" onclick="reincludeGapRange('${escapeHtml(result.book_number)}', '${escapeHtml(gap)}')">${escapeHtml(gap)}</span>`
+                    `<span class="gap-range excluded clickable" data-click="reincludeGapRange" data-args="${dataArgs(result.book_number, gap)}">${escapeHtml(gap)}</span>`
                 ).join(', ');
                 html += `</div>`;
             }
@@ -3570,6 +3672,27 @@ async function confirmReinclude() {
 // AI Term Enrichment Functions
 // ===================================
 
+// Where each provider's key is stored: 'keychain', 'memory', 'environment' or null
+let aiKeySources = {};
+
+const AI_KEY_STATUS = {
+    keychain: 'Key saved in your system keychain. It is shared by all your indexes.',
+    memory: 'No system keychain is available, so this key is kept only until Page Sage closes.',
+    environment: 'Using the key from your environment variables.'
+};
+
+// Show whether the selected provider has a key. The key itself is never sent here.
+function updateAiKeyStatus() {
+    const source = aiKeySources[document.getElementById('aiProvider').value];
+    const checkbox = document.getElementById('enableAiFeatures');
+
+    document.getElementById('aiApiKey').placeholder = source ? '••••••••••••••••' : 'Enter your API key';
+    document.getElementById('aiKeyStatus').textContent = AI_KEY_STATUS[source] || '';
+    document.getElementById('enableAiHint').style.display = source ? 'none' : 'block';
+    checkbox.disabled = !source;
+    if (!source) checkbox.checked = false;
+}
+
 // Load AI enrichment settings
 async function loadAiEnrichment() {
     try {
@@ -3577,23 +3700,12 @@ async function loadAiEnrichment() {
         const data = await response.json();
 
         const checkbox = document.getElementById('enableAiFeatures');
-        const hint = document.getElementById('enableAiHint');
         const enrichBtn = document.getElementById('enrichApiBtn');
 
         checkbox.checked = data.enabled;
         document.getElementById('aiProvider').value = data.provider || '';
-        // Don't populate the API key field for security - just show placeholder
-        document.getElementById('aiApiKey').placeholder = data.has_key ? '••••••••••••••••' : 'Enter your API key';
-
-        // Enable checkbox only if API key is configured
-        if (data.has_key) {
-            checkbox.disabled = false;
-            hint.style.display = 'none';
-        } else {
-            checkbox.disabled = true;
-            checkbox.checked = false;
-            hint.style.display = 'block';
-        }
+        aiKeySources = data.key_sources;
+        updateAiKeyStatus();
 
         // Show enrich button if enabled and API key is configured
         if (data.enabled && data.has_key) {
@@ -3630,18 +3742,13 @@ async function saveAiSettings() {
             messageDiv.className = 'message success show';
             messageDiv.textContent = 'AI settings saved successfully';
 
-            // If API key was provided, enable the checkbox
-            if (apiKey) {
-                document.getElementById('aiApiKey').value = '';
-                document.getElementById('aiApiKey').placeholder = '••••••••••••••••';
-                document.getElementById('enableAiFeatures').disabled = false;
-                document.getElementById('enableAiHint').style.display = 'none';
-            }
+            document.getElementById('aiApiKey').value = '';
+            aiKeySources = data.key_sources;
+            updateAiKeyStatus();
 
             // Show the enrich button only if enabled
-            if (enabled) {
-                document.getElementById('enrichApiBtn').style.display = 'inline-block';
-            }
+            document.getElementById('enrichApiBtn').style.display =
+                enabled && aiKeySources[provider] ? 'inline-block' : 'none';
 
             setTimeout(() => {
                 messageDiv.className = 'message';
@@ -3713,7 +3820,7 @@ async function validateAiApiKey() {
     }
 }
 
-// Clear API key from database
+// Remove the selected provider's API key
 async function clearAiApiKey() {
     const messageDiv = document.getElementById('aiSettingsMessage');
 
@@ -3733,13 +3840,15 @@ async function clearAiApiKey() {
 
         if (response.ok) {
             messageDiv.className = 'message success show';
-            messageDiv.textContent = 'API key cleared';
+            aiKeySources = data.key_sources;
+            const source = aiKeySources[document.getElementById('aiProvider').value];
+            messageDiv.textContent = source === 'environment'
+                ? 'Saved key removed. A key is still set in your environment variables.'
+                : 'API key cleared';
             document.getElementById('aiApiKey').value = '';
-            document.getElementById('aiApiKey').placeholder = 'Enter your API key';
             document.getElementById('enableAiFeatures').checked = false;
-            document.getElementById('enableAiFeatures').disabled = true;
-            document.getElementById('enableAiHint').style.display = 'block';
             document.getElementById('enrichApiBtn').style.display = 'none';
+            updateAiKeyStatus();
 
             setTimeout(() => {
                 messageDiv.className = 'message';
@@ -4031,11 +4140,11 @@ function resetStudyOverlay() {
             <div class="study-progress">
                 <span id="studyProgress">0 / 0</span>
             </div>
-            <button type="button" class="btn-end-session" onclick="endStudyMode()" title="End Session">&times;</button>
+            <button type="button" class="btn-end-session" data-click="endStudyMode" title="End Session">&times;</button>
         </div>
 
         <div class="flashcard-wrapper">
-            <div class="flashcard" id="flashcard" onclick="flipFlashcard()">
+            <div class="flashcard" id="flashcard" data-click="flipFlashcard">
                 <div class="flashcard-inner" id="flashcardInner">
                     <div class="flashcard-front">
                         <div class="flashcard-term" id="flashcardTerm"></div>
@@ -4051,8 +4160,8 @@ function resetStudyOverlay() {
         </div>
 
         <div class="study-controls">
-            <button type="button" class="btn btn-secondary" onclick="prevFlashcard()" id="prevCardBtn">Previous</button>
-            <button type="button" class="btn btn-primary" onclick="nextFlashcard()" id="nextCardBtn">Next</button>
+            <button type="button" class="btn btn-secondary" data-click="prevFlashcard" id="prevCardBtn">Previous</button>
+            <button type="button" class="btn btn-primary" data-click="nextFlashcard" id="nextCardBtn">Next</button>
         </div>
     `;
 }
@@ -4121,8 +4230,8 @@ function showStudyComplete() {
             <h3>Session Complete!</h3>
             <p>You reviewed ${studyCards.length} cards.</p>
             <div style="display: flex; gap: 1rem; justify-content: center;">
-                <button type="button" class="btn btn-secondary" onclick="restartStudySession()">Study Again</button>
-                <button type="button" class="btn btn-primary" onclick="endStudyMode()">Done</button>
+                <button type="button" class="btn btn-secondary" data-click="restartStudySession">Study Again</button>
+                <button type="button" class="btn btn-primary" data-click="endStudyMode">Done</button>
             </div>
         </div>
     `;
@@ -4181,8 +4290,8 @@ async function showDatabaseSwitcher() {
             data.databases.forEach(db => {
                 const li = document.createElement('li');
                 const isActive = db.db_name === data.active;
-                li.innerHTML = `<a href="#" onclick="switchDatabase('${db.db_name}'); return false;">
-                    ${isActive ? '✓ ' : ''}${db.index_name}
+                li.innerHTML = `<a href="#" data-click="switchDatabase" data-args="${dataArgs(db.db_name)}">
+                    ${isActive ? '✓ ' : ''}${escapeHtml(db.index_name)}
                 </a>`;
                 if (isActive) {
                     li.classList.add('active');
@@ -4196,7 +4305,7 @@ async function showDatabaseSwitcher() {
         // Add "Create new index" link at the bottom
         const createLink = document.createElement('div');
         createLink.className = 'database-switcher-create';
-        createLink.innerHTML = '<a href="#" onclick="showCreateIndexModal(); return false;">+ Create new index</a>';
+        createLink.innerHTML = '<a href="#" data-click="showCreateIndexModal">+ Create new index</a>';
         listDiv.appendChild(createLink);
 
         switcher.style.display = 'block';
@@ -4318,14 +4427,14 @@ async function importDatabase(event) {
         const data = await response.json();
 
         if (response.ok) {
-            messageDiv.innerHTML = `<div class="success">${data.message}</div>`;
+            messageDiv.innerHTML = `<div class="success">${escapeHtml(data.message)}</div>`;
 
             // Switch to the newly imported database
             setTimeout(() => {
                 switchDatabase(data.db_name);
             }, 1000);
         } else {
-            messageDiv.innerHTML = `<div class="error">${data.error}</div>`;
+            messageDiv.innerHTML = `<div class="error">${escapeHtml(data.error)}</div>`;
         }
     } catch (error) {
         console.error('Error importing database:', error);
@@ -4350,14 +4459,14 @@ async function createNewDatabase(event) {
         const data = await response.json();
 
         if (response.ok) {
-            messageDiv.innerHTML = `<div class="success">${data.message}</div>`;
+            messageDiv.innerHTML = `<div class="success">${escapeHtml(data.message)}</div>`;
 
             // Switch to the newly created database
             setTimeout(() => {
                 switchDatabase(data.db_name);
             }, 1000);
         } else {
-            messageDiv.innerHTML = `<div class="error">${data.error}</div>`;
+            messageDiv.innerHTML = `<div class="error">${escapeHtml(data.error)}</div>`;
         }
     } catch (error) {
         console.error('Error creating database:', error);
@@ -4375,6 +4484,12 @@ function closeImportDatabaseModal() {
     document.getElementById('importDatabaseModal').classList.remove('show');
     document.getElementById('importDatabaseForm').reset();
     document.getElementById('importDatabaseMessage').innerHTML = '';
+}
+
+// Go from the Get Started modal to the import modal
+function openImportFromGetStarted() {
+    closeGetStartedModal();
+    showImportDatabaseModal();
 }
 
 // Show create database modal
@@ -4407,15 +4522,13 @@ async function checkNeedsSetup() {
         }
 
         // Database exists - check if it's still in default state
-        const [settingsRes, booksRes, entriesRes] = await Promise.all([
+        const [settingsRes, booksRes] = await Promise.all([
             fetch('/api/settings'),
-            fetch('/api/books'),
-            fetch('/api/entries')
+            fetch('/api/books')
         ]);
 
         const settings = await settingsRes.json();
         const books = await booksRes.json();
-        const entries = await entriesRes.json();
 
         // Show Get Started modal if:
         // - Index name is the default "Book Index" AND
@@ -4423,10 +4536,12 @@ async function checkNeedsSetup() {
         // - No entries have been added
         const isDefaultName = !settings.index_name || settings.index_name === 'Book Index';
         const hasNoBooks = !books.books || books.books.length === 0;
-        const hasNoEntries = !entries.entries || entries.entries.length === 0;
-
-        if (isDefaultName && hasNoBooks && hasNoEntries) {
-            showGetStartedModal();
+        // Only fetch entries when the first two checks leave it in doubt
+        if (isDefaultName && hasNoBooks) {
+            const entries = await (await fetch('/api/entries/recent?limit=1')).json();
+            if (entries.entries.length === 0) {
+                showGetStartedModal();
+            }
         }
     } catch (error) {
         console.error('Error checking setup status:', error);
@@ -4602,7 +4717,7 @@ async function loadDemoIndex() {
 function showColorSchemeMessage(message, type = 'success') {
     const messageDiv = document.getElementById('colorSchemeMessage');
     if (messageDiv) {
-        messageDiv.innerHTML = `<div class="${type}">${message}</div>`;
+        messageDiv.innerHTML = `<div class="${type}">${escapeHtml(message)}</div>`;
         setTimeout(() => {
             messageDiv.innerHTML = '';
         }, 3000);
