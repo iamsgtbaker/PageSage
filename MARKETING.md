@@ -6,7 +6,7 @@ You're sitting for your GIAC certification. The good news? It's open book—you 
 
 **The brutal reality**: Without preparation, you'll spend precious exam time frantically flipping through volumes, searching for that one command syntax, that specific security concept, or that critical procedure you know is "somewhere in Book 3."
 
-Open-book exams aren't tests of memory—they're tests of **preparation and retrieval speed**. The students who pass aren't the ones who memorized everything; they're the ones who built systems to find information in seconds, not minutes.
+Open-book exams still reward knowing the material. But with thousands of pages and limited time, it helps to be able to find the details quickly. Building an index as you study helps with both.
 
 ## The Traditional Index Problem
 
@@ -197,7 +197,7 @@ This tool was built by someone who's been there—staring at spreadsheets, fight
 
 Page Sage is that better way. It's the tool I wish I had when I was preparing for my first GIAC exam and credit it with making my last GIAC exam go smooth.
 
-**Your exam success doesn't depend on memorization—it depends on preparation and retrieval speed.** Page Sage gives you both.
+**Trust what you've learned, and know where to check it.** Page Sage helps with both.
 
 ---
 
