@@ -52,6 +52,8 @@ A comprehensive offline application for creating and managing book indexes with 
 
 ### Setup
 
+**New to Python or Terminal?** Follow the step-by-step [Mac installation guide](INSTALL_MAC.md).
+
 1. **Create a virtual environment** (recommended):
    ```bash
    python3 -m venv .venv
