@@ -5,6 +5,36 @@ from typing import List, Tuple
 from datetime import datetime
 
 
+# Spreadsheets run a cell that starts with one of these as a formula
+FORMULA_PREFIXES = ('=', '+', '-', '@', '\t', '\r')
+
+
+def csv_escape(value: str) -> str:
+    """Add a leading apostrophe to text a spreadsheet would treat as a formula"""
+    return f"'{value}" if value.startswith(FORMULA_PREFIXES) else value
+
+
+def csv_unescape(value: str) -> str:
+    """Undo csv_escape, so exported files can be imported again unchanged"""
+    if value.startswith("'") and value[1:].startswith(FORMULA_PREFIXES):
+        return value[1:]
+    return value
+
+
+LATEX_ESCAPES = str.maketrans({
+    '&': r'\&',
+    '%': r'\%',
+    '$': r'\$',
+    '#': r'\#',
+    '_': r'\_',
+    '{': r'\{',
+    '}': r'\}',
+    '~': r'\textasciitilde{}',
+    '^': r'\textasciicircum{}',
+    '\\': r'\textbackslash{}',
+})
+
+
 class IndexFormatter:
     def __init__(self):
         pass
@@ -39,7 +69,7 @@ class IndexFormatter:
         output = []
 
         # Add header
-        output.append(f"% {metadata['index_name']}")
+        output.append(f"% {' '.join(metadata['index_name'].split())}")
         output.append(f"% Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
         output.append("")
 
@@ -460,7 +490,7 @@ class IndexFormatter:
                     pass  # Skip logo if there's an error loading it
 
             # Index name
-            story.append(Paragraph(metadata['index_name'], title_style))
+            story.append(Paragraph(self.escape_html(metadata['index_name']), title_style))
             story.append(Spacer(1, 0.3 * inch))
 
             # Generated date
@@ -538,6 +568,14 @@ class IndexFormatter:
             return False
 
     @staticmethod
+    def force_text_cells(worksheet) -> None:
+        """Store every formula-like string as plain text, so '=...' never runs"""
+        for row in worksheet.iter_rows():
+            for cell in row:
+                if cell.data_type == 'f':
+                    cell.data_type = 's'
+
+    @staticmethod
     def escape_html(text: str) -> str:
         """Escape HTML special characters for use in ReportLab"""
         replacements = {
@@ -554,23 +592,8 @@ class IndexFormatter:
     @staticmethod
     def escape_latex(text: str) -> str:
         """Escape special LaTeX characters"""
-        replacements = {
-            '&': r'\&',
-            '%': r'\%',
-            '$': r'\$',
-            '#': r'\#',
-            '_': r'\_',
-            '{': r'\{',
-            '}': r'\}',
-            '~': r'\textasciitilde{}',
-            '^': r'\textasciicircum{}',
-            '\\': r'\textbackslash{}',
-        }
-
-        for char, replacement in replacements.items():
-            text = text.replace(char, replacement)
-
-        return text
+        # Single pass, so the braces and backslashes added here are not re-escaped
+        return text.translate(LATEX_ESCAPES)
 
     def format_notes_text(self, notes: List[Tuple[str, str]]) -> str:
         """
@@ -634,7 +657,7 @@ class IndexFormatter:
 
         # Write data
         for term, note in notes:
-            writer.writerow([term, note])
+            writer.writerow([csv_escape(term), csv_escape(note)])
 
         return output.getvalue()
 
@@ -831,7 +854,7 @@ class IndexFormatter:
                     pass  # Skip logo if there's an error loading it
 
             # Index name with "Notes" subtitle
-            story.append(Paragraph(metadata['index_name'], title_style))
+            story.append(Paragraph(self.escape_html(metadata['index_name']), title_style))
             story.append(Paragraph("Study Notes", ParagraphStyle('SubtitleStyle', parent=styles['Normal'],
                                                                   fontSize=16, alignment=TA_CENTER,
                                                                   textColor=colors.HexColor('#666666'))))
@@ -942,7 +965,7 @@ class IndexFormatter:
         # Write data
         for term, references in entries:
             ref_str = ", ".join(references)
-            writer.writerow([term, ref_str])
+            writer.writerow([csv_escape(term), ref_str])
 
         return output.getvalue()
 
@@ -1046,6 +1069,8 @@ class IndexFormatter:
             ws.column_dimensions['B'].width = 60
 
             # Save workbook
+            for worksheet in wb.worksheets:
+                self.force_text_cells(worksheet)
             wb.save(output_path)
             return True
 
@@ -1179,6 +1204,8 @@ class IndexFormatter:
             ws.column_dimensions['B'].width = 80
 
             # Save workbook
+            for worksheet in wb.worksheets:
+                self.force_text_cells(worksheet)
             wb.save(output_path)
             return True
 

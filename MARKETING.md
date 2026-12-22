@@ -6,7 +6,7 @@ You're sitting for your GIAC certification. The good news? It's open book—you 
 
 **The brutal reality**: Without preparation, you'll spend precious exam time frantically flipping through volumes, searching for that one command syntax, that specific security concept, or that critical procedure you know is "somewhere in Book 3."
 
-Open-book exams aren't tests of memory—they're tests of **preparation and retrieval speed**. The students who pass aren't the ones who memorized everything; they're the ones who built systems to find information in seconds, not minutes.
+Open-book exams still reward knowing the material. But with thousands of pages and limited time, it helps to be able to find the details quickly. Building an index as you study helps with both.
 
 ## The Traditional Index Problem
 
@@ -55,7 +55,7 @@ Know exactly where you stand with intuitive progress dashboards:
 - **Collapsible Book Cards** - Drill down into page-level gap details for any book
 
 ### 3. **Dual Interface: Choose Your Workflow**
-- **Web Interface** - Clean, modern browser UI at `http://localhost:5000`
+- **Web Interface** - Clean, modern browser UI at `http://127.0.0.1:5757`
   - Perfect for building your index during initial study
   - Visual feedback, easy browsing of entries
   - Organized alphabetical display with notes toggle
@@ -103,9 +103,9 @@ Never miss a page with intelligent tracking:
 - **Click-to-Add** - Click any gap range to quickly add a reference
 - **Visual Progress** - See exactly which pages need attention
 
-### 9. **Completely Offline**
-- **No internet required** - Works in testing environments and secure locations
-- **Privacy-first** - Your study materials never leave your computer
+### 9. **Works Offline**
+- **No internet required for indexing** - Only the progress charts and optional AI features go online
+- **Privacy-first** - Your index stays on your computer unless you choose to use an AI provider
 - **No accounts** - No sign-ups, no cloud storage, no data sharing
 - **Portable** - Copy your database file anywhere
 
@@ -117,7 +117,7 @@ Never miss a page with intelligent tracking:
 
 ### 11. **AI-Powered Features**
 - **AI Note Generation** - Automatically generate study notes using Claude or ChatGPT
-- **API Key Management** - Secure storage of your AI provider credentials
+- **API Key Management** - Keys stored in your system keychain, never in your index files
 - **On-Demand Processing** - Generate notes only when you need them
 
 ### 12. **Zero Learning Curve**
@@ -197,7 +197,7 @@ This tool was built by someone who's been there—staring at spreadsheets, fight
 
 Page Sage is that better way. It's the tool I wish I had when I was preparing for my first GIAC exam and credit it with making my last GIAC exam go smooth.
 
-**Your exam success doesn't depend on memorization—it depends on preparation and retrieval speed.** Page Sage gives you both.
+**Trust what you've learned, and know where to check it.** Page Sage helps with both.
 
 ---
 
@@ -206,7 +206,7 @@ Page Sage is that better way. It's the tool I wish I had when I was preparing fo
 1. Extract the files
 2. Run `pip install -r requirements.txt`
 3. Run `python web_app.py`
-4. Open `http://localhost:5000`
+4. Open `http://127.0.0.1:5757`
 5. Start building your index
 
 **No account needed. No internet required. No credit card. Just a tool that works.**

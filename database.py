@@ -1,9 +1,12 @@
 """
 Database management for book indexing application
 """
-import sqlite3
+import os
 import re
 import shutil
+import sqlite3
+import tempfile
+from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import List, Tuple, Optional, Dict
 
@@ -18,10 +21,27 @@ REQUIRED_TABLES = {
     'gap_exclusions': ['id', 'book_number', 'page_start', 'page_end', 'created_at']
 }
 
+# Largest book/page number accepted. Keeps typos and hostile input from
+# producing absurd ranges or overflowing SQLite's integer type.
+MAX_NUMBER = 1_000_000
+
+
 def sanitize_db_name(index_name: str) -> str:
     """Convert index name to safe filename: 'My Index' -> 'index_My_Index.db'"""
-    safe = re.sub(r'[^\w\s-]', '', index_name).strip().replace(' ', '_')
+    safe = re.sub(r'[^\w\s-]', '', str(index_name)).strip()
+    safe = re.sub(r'\s', '_', safe)[:100]
     return f"index_{safe}.db"
+
+
+def unique_path(directory: Path, filename: str, separator: str = '_') -> Path:
+    """Return directory/filename, adding a numeric suffix if it is already taken"""
+    path = directory / filename
+    stem, suffix = path.stem, path.suffix
+    counter = 2
+    while path.exists():
+        path = directory / f"{stem}{separator}{counter}{suffix}"
+        counter += 1
+    return path
 
 
 class DatabaseManager:
@@ -32,6 +52,19 @@ class DatabaseManager:
         self.databases_dir.mkdir(exist_ok=True)
         self.cache = {}  # Cache for loaded database instances
 
+    def resolve(self, db_name) -> Optional[Path]:
+        """
+        Return the path of an existing database, or None.
+        Only bare .db filenames inside databases_dir are accepted, so a name
+        such as '../../other.db' can never reach files elsewhere on disk.
+        """
+        if not isinstance(db_name, str) or not db_name.endswith('.db'):
+            return None
+        if '/' in db_name or '\\' in db_name or '\0' in db_name:
+            return None
+        path = self.databases_dir / db_name
+        return path if path.is_file() else None
+
     def list_databases(self) -> List[Dict[str, str]]:
         """Discover all .db files and extract their index names"""
         databases = []
@@ -39,18 +72,17 @@ class DatabaseManager:
         for db_file in self.databases_dir.glob('*.db'):
             try:
                 # Try to extract index name from database
-                conn = sqlite3.connect(str(db_file))
-                cursor = conn.cursor()
-                cursor.execute("SELECT value FROM settings WHERE key = 'index_name'")
-                result = cursor.fetchone()
-                conn.close()
+                with closing(sqlite3.connect(str(db_file))) as conn:
+                    result = conn.execute(
+                        "SELECT value FROM settings WHERE key = 'index_name'"
+                    ).fetchone()
 
-                index_name = result[0] if result else db_file.stem
+                index_name = str(result[0]) if result else db_file.stem
                 databases.append({
                     'db_name': db_file.name,
                     'index_name': index_name
                 })
-            except:
+            except sqlite3.Error:
                 # If can't read index name, use filename
                 databases.append({
                     'db_name': db_file.name,
@@ -65,43 +97,35 @@ class DatabaseManager:
         Returns: (is_valid, index_name, error_message)
         """
         try:
-            conn = sqlite3.connect(db_path)
-            cursor = conn.cursor()
+            with closing(sqlite3.connect(db_path)) as conn:
+                schema = conn.execute('SELECT type, name FROM sqlite_master').fetchall()
 
-            # Get all tables
-            cursor.execute("SELECT name FROM sqlite_master WHERE type='table'")
-            tables = {row[0] for row in cursor.fetchall()}
+                # Page Sage never creates triggers or views. In a file from someone
+                # else they could silently alter data, so refuse them.
+                if any(kind in ('trigger', 'view') for kind, _ in schema):
+                    return False, None, "Database contains unsupported triggers or views"
 
-            # Check required tables
-            missing_tables = set(REQUIRED_TABLES.keys()) - tables
-            if missing_tables:
-                conn.close()
-                error = f"Database missing required tables: {', '.join(sorted(missing_tables))}"
-                return False, None, error
-
-            # Check columns for each table
-            for table, required_cols in REQUIRED_TABLES.items():
-                cursor.execute(f"PRAGMA table_info({table})")
-                existing_cols = {row[1] for row in cursor.fetchall()}
-                missing_cols = set(required_cols) - existing_cols
-
-                if missing_cols:
-                    conn.close()
-                    error = f"Table '{table}' missing columns: {', '.join(sorted(missing_cols))}"
+                tables = {name for kind, name in schema if kind == 'table'}
+                missing_tables = set(REQUIRED_TABLES) - tables
+                if missing_tables:
+                    error = f"Database missing required tables: {', '.join(sorted(missing_tables))}"
                     return False, None, error
 
-            # Extract index name
-            cursor.execute("SELECT value FROM settings WHERE key = 'index_name'")
-            result = cursor.fetchone()
+                for table, required_cols in REQUIRED_TABLES.items():
+                    existing_cols = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+                    missing_cols = set(required_cols) - existing_cols
+                    if missing_cols:
+                        error = f"Table '{table}' missing columns: {', '.join(sorted(missing_cols))}"
+                        return False, None, error
+
+                result = conn.execute(
+                    "SELECT value FROM settings WHERE key = 'index_name'"
+                ).fetchone()
 
             if not result:
-                conn.close()
                 return False, None, "Database settings missing index_name"
 
-            index_name = result[0]
-            conn.close()
-
-            return True, index_name, None
+            return True, str(result[0]), None
 
         except sqlite3.DatabaseError as e:
             return False, None, f"Database file is corrupted or invalid: {str(e)}"
@@ -139,18 +163,9 @@ class DatabaseManager:
         if old_db_name == new_db_name:
             return True, old_db_name, None
 
-        # Check if target filename already exists
-        if new_path.exists():
-            # Try adding a number suffix to make it unique
-            base_name = new_db_name.replace('.db', '')
-            counter = 1
-            while new_path.exists() and counter < 100:
-                new_db_name = f"{base_name}_{counter}.db"
-                new_path = self.databases_dir / new_db_name
-                counter += 1
-
-            if new_path.exists():
-                return False, old_db_name, "Could not find unique filename"
+        # Add a number suffix if another index already uses that filename
+        new_path = unique_path(self.databases_dir, new_db_name)
+        new_db_name = new_path.name
 
         # Remove from cache if present (to release any file handles)
         if old_db_name in self.cache:
@@ -164,13 +179,15 @@ class DatabaseManager:
 
         return True, new_db_name, None
 
-    def import_database(self, uploaded_file, filename: str) -> Tuple[bool, str, Optional[str]]:
+    def import_database(self, uploaded_file) -> Tuple[bool, str, Optional[str]]:
         """
         Import uploaded .db file
         Returns: (success, db_name, error_message)
         """
-        # Save to temporary location
-        temp_path = self.databases_dir / f"temp_{filename}"
+        # The client's filename is never used to build a path
+        fd, temp_name = tempfile.mkstemp(suffix='.upload', dir=str(self.databases_dir))
+        os.close(fd)
+        temp_path = Path(temp_name)
 
         try:
             uploaded_file.save(str(temp_path))
@@ -182,22 +199,15 @@ class DatabaseManager:
                 temp_path.unlink()  # Delete temp file
                 return False, None, error
 
-            # Generate final filename
-            db_name = sanitize_db_name(index_name)
-            final_path = self.databases_dir / db_name
+            # Never adopt an API key that came with someone else's file
+            with closing(sqlite3.connect(str(temp_path))) as conn, conn:
+                conn.execute("DELETE FROM settings WHERE key = 'ai_api_key'")
 
-            # Check if database already exists, add suffix if needed
-            counter = 2
-            while final_path.exists():
-                base_name = sanitize_db_name(index_name).replace('.db', '')
-                db_name = f"{base_name}_{counter}.db"
-                final_path = self.databases_dir / db_name
-                counter += 1
-
-            # Move temp file to final location
+            # Move temp file to final location, adding a suffix if needed
+            final_path = unique_path(self.databases_dir, sanitize_db_name(index_name))
             shutil.move(str(temp_path), str(final_path))
 
-            return True, db_name, None
+            return True, final_path.name, None
 
         except Exception as e:
             # Clean up temp file if it exists
@@ -217,19 +227,12 @@ class DatabaseManager:
 
             # Source and destination paths
             source_path = self.databases_dir / db_name
-            dest_path = archive_dir / db_name
-
             # Check if source exists
             if not source_path.exists():
                 return False, f"Database {db_name} not found"
 
             # Handle duplicate names in archive
-            counter = 2
-            while dest_path.exists():
-                base_name = db_name.replace('.db', '')
-                archived_name = f"{base_name}_archived_{counter}.db"
-                dest_path = archive_dir / archived_name
-                counter += 1
+            dest_path = unique_path(archive_dir, db_name, '_archived_')
 
             # Move database to archive
             shutil.move(str(source_path), str(dest_path))
@@ -248,10 +251,19 @@ class IndexDatabase:
     def __init__(self, db_path: str = "book_index.db"):
         self.db_path = db_path
         self.init_database()
-    
+
+    @contextmanager
+    def _connect(self):
+        """
+        Open a connection as one transaction: commit on success, roll back on
+        error, and always close (sqlite3's own context manager never closes).
+        """
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
+            yield conn
+
     def init_database(self):
         """Initialize the database with required tables"""
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             
             # Create terms table
@@ -296,6 +308,12 @@ class IndexDatabase:
             cursor.execute('''
                 CREATE INDEX IF NOT EXISTS idx_term_lookup
                 ON terms(term COLLATE NOCASE)
+            ''')
+
+            # Create index for per-book queries (gap analysis, book deletion)
+            cursor.execute('''
+                CREATE INDEX IF NOT EXISTS idx_refs_book
+                ON page_references(book_number, page_start, page_end)
             ''')
 
             # Create settings table
@@ -376,94 +394,109 @@ class IndexDatabase:
         page_start = int(match.group(2))
         page_end = int(match.group(3)) if match.group(3) else None
         
+        if max(book, page_start, page_end or 0) > MAX_NUMBER:
+            raise ValueError(f"Book and page numbers cannot exceed {MAX_NUMBER}")
+
         if page_end and page_end < page_start:
             raise ValueError(f"End page {page_end} cannot be less than start page {page_start}")
         
         return book, page_start, page_end
     
+    def _add_entry(self, cursor: sqlite3.Cursor, term: str, reference: str) -> bool:
+        """Add one entry inside an open transaction. Returns False if duplicate"""
+        book, page_start, page_end = self.parse_reference(reference)
+        term_id = self._get_or_create_term(cursor, term)
+
+        # The UNIQUE constraint treats NULL page_end values as distinct, so it
+        # does not catch duplicate single-page references. Check explicitly.
+        if self._reference_exists(cursor, term_id, book, page_start, page_end):
+            return False
+
+        cursor.execute('''
+            INSERT INTO page_references (term_id, book_number, page_start, page_end)
+            VALUES (?, ?, ?, ?)
+        ''', (term_id, book, page_start, page_end))
+
+        # Remove any gap exclusions that overlap with this reference
+        cursor.execute('''
+            DELETE FROM gap_exclusions
+            WHERE book_number = ? AND page_start <= ? AND page_end >= ?
+        ''', (str(book), page_end or page_start, page_start))
+        return True
+
+    @staticmethod
+    def _get_or_create_term(cursor: sqlite3.Cursor, term: str) -> int:
+        cursor.execute('SELECT id FROM terms WHERE term = ? COLLATE NOCASE', (term,))
+        result = cursor.fetchone()
+        if result:
+            return result[0]
+        cursor.execute('INSERT INTO terms (term) VALUES (?)', (term,))
+        return cursor.lastrowid
+
+    @staticmethod
+    def _reference_exists(cursor: sqlite3.Cursor, term_id: int, book: int,
+                          page_start: int, page_end: Optional[int]) -> bool:
+        cursor.execute('''
+            SELECT 1 FROM page_references
+            WHERE term_id = ? AND book_number = ? AND page_start = ? AND page_end IS ?
+        ''', (term_id, book, page_start, page_end))
+        return cursor.fetchone() is not None
+
     def add_entry(self, term: str, reference: str) -> bool:
         """
         Add an index entry
         Returns True if added, False if duplicate
         """
-        book, page_start, page_end = self.parse_reference(reference)
+        with self._connect() as conn:
+            return self._add_entry(conn.cursor(), term, reference)
 
-        with sqlite3.connect(self.db_path) as conn:
+    def add_entries(self, entries: List[Tuple[str, str]]) -> List[object]:
+        """
+        Add many (term, reference) pairs in one transaction.
+        Returns one result per pair: True if added, False if duplicate, or the
+        ValueError describing why the reference is invalid.
+        """
+        results = []
+        with self._connect() as conn:
             cursor = conn.cursor()
+            for term, reference in entries:
+                try:
+                    results.append(self._add_entry(cursor, term, reference))
+                except ValueError as e:
+                    results.append(e)
+        return results
 
-            # Get or create term
-            cursor.execute('SELECT id FROM terms WHERE term = ? COLLATE NOCASE', (term,))
-            result = cursor.fetchone()
+    @staticmethod
+    def _format_reference(book: int, page_start: int, page_end: Optional[int]) -> str:
+        return f"{book}:{page_start}-{page_end}" if page_end else f"{book}:{page_start}"
 
-            if result:
-                term_id = result[0]
-            else:
-                cursor.execute('INSERT INTO terms (term) VALUES (?)', (term,))
-                term_id = cursor.lastrowid
+    def _group_entries(self, rows) -> List[Tuple[str, List[str]]]:
+        """Group (term, book, page_start, page_end) rows by term, sorted by term"""
+        entries = {}
+        for term, book, page_start, page_end in rows:
+            entries.setdefault(term, []).append(
+                self._format_reference(book, page_start, page_end))
+        return sorted(entries.items(), key=lambda x: x[0].lower())
 
-            # Try to add reference
-            try:
-                cursor.execute('''
-                    INSERT INTO page_references (term_id, book_number, page_start, page_end)
-                    VALUES (?, ?, ?, ?)
-                ''', (term_id, book, page_start, page_end))
-                conn.commit()
-
-                # Remove any gap exclusions that overlap with this reference
-                if page_end:
-                    # It's a range - remove exclusions for all pages in the range
-                    for page in range(page_start, page_end + 1):
-                        self.remove_exclusions_for_page(book, page)
-                else:
-                    # Single page
-                    self.remove_exclusions_for_page(book, page_start)
-
-                return True
-            except sqlite3.IntegrityError:
-                # Duplicate reference
-                return False
-    
     def get_all_entries(self) -> List[Tuple[str, List[str]]]:
         """
-        Get all index entries grouped by term
+        Get all index entries grouped by term (terms with no references are omitted)
         Returns list of (term, [references])
         """
-        with sqlite3.connect(self.db_path) as conn:
-            cursor = conn.cursor()
-
-            cursor.execute('''
+        with self._connect() as conn:
+            return self._group_entries(conn.execute('''
                 SELECT t.term, r.book_number, r.page_start, r.page_end
                 FROM terms t
-                LEFT JOIN page_references r ON t.id = r.term_id
-                ORDER BY t.term COLLATE NOCASE, r.book_number, r.page_start
-            ''')
-
-            results = cursor.fetchall()
-
-            # Group by term
-            entries = {}
-            for term, book, page_start, page_end in results:
-                if term not in entries:
-                    entries[term] = []
-
-                if book is not None:  # Skip terms with no references
-                    if page_end:
-                        ref = f"{book}:{page_start}-{page_end}"
-                    else:
-                        ref = f"{book}:{page_start}"
-                    entries[term].append(ref)
-
-            # Remove terms with no references
-            entries = {k: v for k, v in entries.items() if v}
-
-            return sorted(entries.items(), key=lambda x: x[0].lower())
+                JOIN page_references r ON t.id = r.term_id
+                ORDER BY r.book_number, r.page_start
+            '''))
 
     def get_recent_entries(self, limit: int = 5) -> List[Tuple[str, str, int]]:
         """
         Get most recently added entries
         Returns list of (term, reference, id) tuples, ordered by most recent first
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
 
             cursor.execute('''
@@ -479,10 +512,7 @@ class IndexDatabase:
             # Format as (term, reference, id)
             entries = []
             for term, book, page_start, page_end, ref_id in results:
-                if page_end:
-                    ref = f"{book}:{page_start}-{page_end}"
-                else:
-                    ref = f"{book}:{page_start}"
+                ref = self._format_reference(book, page_start, page_end)
                 entries.append((term, ref, ref_id))
 
             return entries
@@ -492,7 +522,7 @@ class IndexDatabase:
         Delete an entry. If reference is None, delete all references for the term.
         Returns True if something was deleted
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             
             # Get term ID
@@ -518,11 +548,13 @@ class IndexDatabase:
             
             deleted = cursor.rowcount > 0
             
-            # Clean up orphaned terms
+            # Remove this term if it has no references left. Other terms are left
+            # alone: some hold only notes and must survive this.
             cursor.execute('''
-                DELETE FROM terms 
-                WHERE id NOT IN (SELECT DISTINCT term_id FROM page_references)
-            ''')
+                DELETE FROM terms
+                WHERE id = ? AND NOT EXISTS
+                    (SELECT 1 FROM page_references WHERE term_id = terms.id)
+            ''', (term_id,))
             
             conn.commit()
             return deleted
@@ -532,94 +564,99 @@ class IndexDatabase:
         Update a specific reference for a term
         Returns True if updated successfully
         """
-        with sqlite3.connect(self.db_path) as conn:
+        return self.move_reference(term, term, old_reference, new_reference)
+
+    def move_reference(self, old_term: str, new_term: str,
+                       old_reference: str, new_reference: str) -> bool:
+        """
+        Change a reference and/or the term it belongs to, as a single transaction.
+        Returns False if the old reference does not exist.
+        Raises ValueError if the new reference is invalid or the term already has it.
+        """
+        old_book, old_start, old_end = self.parse_reference(old_reference)
+        book, page_start, page_end = self.parse_reference(new_reference)
+
+        with self._connect() as conn:
             cursor = conn.cursor()
-            
-            # Get term ID
-            cursor.execute('SELECT id FROM terms WHERE term = ? COLLATE NOCASE', (term,))
-            result = cursor.fetchone()
-            
-            if not result:
-                return False
-            
-            term_id = result[0]
-            
-            # Parse old reference
-            old_book, old_page_start, old_page_end = self.parse_reference(old_reference)
-            
-            # Parse new reference
-            new_book, new_page_start, new_page_end = self.parse_reference(new_reference)
-            
-            # Update the reference
             cursor.execute('''
-                UPDATE page_references 
-                SET book_number = ?, page_start = ?, page_end = ?
-                WHERE term_id = ? AND book_number = ? 
-                AND page_start = ? AND (page_end = ? OR (page_end IS NULL AND ? IS NULL))
-            ''', (new_book, new_page_start, new_page_end, term_id, old_book, old_page_start, old_page_end, old_page_end))
-            
-            updated = cursor.rowcount > 0
-            conn.commit()
-            return updated
-    
+                SELECT r.id, r.term_id FROM page_references r
+                JOIN terms t ON t.id = r.term_id
+                WHERE t.term = ? COLLATE NOCASE AND r.book_number = ?
+                AND r.page_start = ? AND r.page_end IS ?
+            ''', (old_term, old_book, old_start, old_end))
+            row = cursor.fetchone()
+            if not row:
+                return False
+            ref_id, old_term_id = row
+
+            term_id = self._get_or_create_term(cursor, new_term)
+            unchanged = (term_id, book, page_start, page_end) == (
+                old_term_id, old_book, old_start, old_end)
+            if unchanged:
+                return True
+            if self._reference_exists(cursor, term_id, book, page_start, page_end):
+                if term_id == old_term_id:
+                    raise ValueError(f"'{new_term}' already has reference {new_reference}")
+                # Merging into a term that already has this reference
+                cursor.execute('DELETE FROM page_references WHERE id = ?', (ref_id,))
+            else:
+                cursor.execute('''
+                    UPDATE page_references
+                    SET term_id = ?, book_number = ?, page_start = ?, page_end = ?
+                    WHERE id = ?
+                ''', (term_id, book, page_start, page_end, ref_id))
+
+            # Remove the old term if that was its last reference
+            cursor.execute('''
+                DELETE FROM terms
+                WHERE id = ? AND NOT EXISTS
+                    (SELECT 1 FROM page_references WHERE term_id = terms.id)
+            ''', (old_term_id,))
+            return True
+
     def search_terms(self, pattern: str) -> List[Tuple[str, List[str]]]:
         """Search for terms matching a pattern (case-insensitive)"""
-        with sqlite3.connect(self.db_path) as conn:
-            cursor = conn.cursor()
-            
-            cursor.execute('''
+        with self._connect() as conn:
+            return self._group_entries(conn.execute('''
                 SELECT t.term, r.book_number, r.page_start, r.page_end
                 FROM terms t
-                LEFT JOIN page_references r ON t.id = r.term_id
+                JOIN page_references r ON t.id = r.term_id
                 WHERE t.term LIKE ? COLLATE NOCASE
-                ORDER BY t.term COLLATE NOCASE, r.book_number, r.page_start
-            ''', (f'%{pattern}%',))
-            
-            results = cursor.fetchall()
-            
-            entries = {}
-            for term, book, page_start, page_end in results:
-                if term not in entries:
-                    entries[term] = []
-                
-                if book is not None:
-                    if page_end:
-                        ref = f"{book}:{page_start}-{page_end}"
-                    else:
-                        ref = f"{book}:{page_start}"
-                    entries[term].append(ref)
-            
-            entries = {k: v for k, v in entries.items() if v}
-            return sorted(entries.items(), key=lambda x: x[0].lower())
+                ORDER BY r.book_number, r.page_start
+            ''', (f'%{pattern}%',)))
 
     def update_notes(self, term: str, notes: str) -> bool:
         """
-        Update notes for a term
+        Update notes for a term, creating the term if needed
         Returns True if updated successfully
         """
-        with sqlite3.connect(self.db_path) as conn:
+        self.update_notes_bulk([(term, notes)])
+        return True
+
+    def update_notes_bulk(self, items: List[Tuple[str, str]]) -> Tuple[int, int]:
+        """
+        Set notes for many (term, notes) pairs in one transaction
+        Returns (terms_created, terms_updated)
+        """
+        created = updated = 0
+        with self._connect() as conn:
             cursor = conn.cursor()
-
-            # Get or create term
-            cursor.execute('SELECT id FROM terms WHERE term = ? COLLATE NOCASE', (term,))
-            result = cursor.fetchone()
-
-            if result:
-                # Update existing term's notes
-                cursor.execute('UPDATE terms SET notes = ? WHERE id = ?', (notes, result[0]))
-            else:
-                # Create new term with notes
-                cursor.execute('INSERT INTO terms (term, notes) VALUES (?, ?)', (term, notes))
-
-            conn.commit()
-            return True
+            for term, notes in items:
+                cursor.execute(
+                    'UPDATE terms SET notes = ? WHERE term = ? COLLATE NOCASE', (notes, term))
+                if cursor.rowcount:
+                    updated += 1
+                else:
+                    cursor.execute('INSERT INTO terms (term, notes) VALUES (?, ?)', (term, notes))
+                    created += 1
+        return created, updated
 
     def get_all_notes(self) -> List[Tuple[str, str]]:
         """
         Get all terms with notes
         Returns list of (term, notes) tuples, excluding empty notes
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
 
             cursor.execute('''
@@ -636,7 +673,7 @@ class IndexDatabase:
         Get notes for a specific term
         Returns notes string or None if term doesn't exist
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
 
             cursor.execute('SELECT notes FROM terms WHERE term = ? COLLATE NOCASE', (term,))
@@ -649,7 +686,7 @@ class IndexDatabase:
         Delete notes for a term (sets to empty string)
         Returns True if successful
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
 
             cursor.execute('UPDATE terms SET notes = "" WHERE term = ? COLLATE NOCASE', (term,))
@@ -671,7 +708,7 @@ class IndexDatabase:
         """
         Get a setting value by key
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('SELECT value FROM settings WHERE key = ?', (key,))
             result = cursor.fetchone()
@@ -681,7 +718,7 @@ class IndexDatabase:
         """
         Set a setting value
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('''
                 INSERT INTO settings (key, value) VALUES (?, ?)
@@ -690,11 +727,29 @@ class IndexDatabase:
             conn.commit()
             return True
 
+    def export_copy(self) -> bytes:
+        """
+        Return a consistent copy of the database file for backup or sharing,
+        without the stored AI API key.
+        """
+        fd, temp_name = tempfile.mkstemp(suffix='.db')
+        os.close(fd)
+        try:
+            with closing(sqlite3.connect(self.db_path)) as source, \
+                    closing(sqlite3.connect(temp_name)) as copy:
+                source.backup(copy)
+                copy.execute("DELETE FROM settings WHERE key = 'ai_api_key'")
+                copy.commit()
+                copy.execute('VACUUM')  # Drop the deleted key from free pages too
+            return Path(temp_name).read_bytes()
+        finally:
+            os.unlink(temp_name)
+
     def clear_all_data(self) -> bool:
         """
         Clear all entries and notes but keep settings and books
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('DELETE FROM page_references')
             cursor.execute('DELETE FROM terms')
@@ -706,7 +761,7 @@ class IndexDatabase:
         Add a new book
         Returns True if added, False if duplicate
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             try:
                 cursor.execute('''
@@ -723,7 +778,7 @@ class IndexDatabase:
         Get all books
         Returns list of (book_number, book_name, page_count)
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('''
                 SELECT book_number, book_name, page_count
@@ -737,7 +792,7 @@ class IndexDatabase:
         Update a book
         Returns True if updated successfully
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('''
                 UPDATE books
@@ -753,14 +808,14 @@ class IndexDatabase:
         Get count of references and exclusions for a book
         Returns (reference_count, exclusion_count)
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
 
             # Count page references
             cursor.execute('''
                 SELECT COUNT(*) FROM page_references
                 WHERE book_number = ?
-            ''', (int(book_number),))
+            ''', (book_number,))
             ref_count = cursor.fetchone()[0]
 
             # Count gap exclusions
@@ -777,14 +832,14 @@ class IndexDatabase:
         Delete a book and all associated references and exclusions
         Returns True if deleted
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
 
             # Delete all page references for this book
             cursor.execute('''
                 DELETE FROM page_references
                 WHERE book_number = ?
-            ''', (int(book_number),))
+            ''', (book_number,))
 
             # Delete all gap exclusions for this book
             cursor.execute('''
@@ -814,102 +869,71 @@ class IndexDatabase:
         books = self.get_all_books()
         results = []
 
-        for book_number, book_name, page_count in books:
-            if not page_count or page_count <= 0:
-                # Include book but with empty gap analysis data
-                results.append((book_number, book_name, 0, [], [], 0))
-                continue
+        with self._connect() as conn:
+            for book_number, book_name, page_count in books:
+                if not isinstance(page_count, int) or page_count <= 0:
+                    # Include book but with empty gap analysis data
+                    results.append((book_number, book_name, 0, [], [], 0))
+                    continue
 
-            # Get all references for this book
-            with sqlite3.connect(self.db_path) as conn:
-                cursor = conn.cursor()
-                cursor.execute('''
-                    SELECT DISTINCT r.page_start, r.page_end
-                    FROM page_references r
-                    JOIN terms t ON r.term_id = t.id
-                    WHERE r.book_number = ?
-                    ORDER BY r.page_start
-                ''', (int(book_number),))
+                references = conn.execute('''
+                    SELECT DISTINCT page_start, COALESCE(NULLIF(page_end, 0), page_start)
+                    FROM page_references
+                    WHERE book_number = ?
+                ''', (book_number,)).fetchall()
 
-                references = cursor.fetchall()
+                term_count = conn.execute('''
+                    SELECT COUNT(DISTINCT term_id) FROM page_references
+                    WHERE book_number = ?
+                ''', (book_number,)).fetchone()[0]
 
-                # Get count of distinct terms for this book
-                cursor.execute('''
-                    SELECT COUNT(DISTINCT t.term)
-                    FROM page_references r
-                    JOIN terms t ON r.term_id = t.id
-                    WHERE r.book_number = ?
-                ''', (int(book_number),))
+                exclusions = conn.execute('''
+                    SELECT page_start, page_end FROM gap_exclusions
+                    WHERE book_number = ?
+                    ORDER BY page_start
+                ''', (book_number,)).fetchall()
 
-                term_count = cursor.fetchone()[0]
-
-            # Build set of all referenced pages
-            referenced_pages = set()
-            for page_start, page_end in references:
-                if page_end:
-                    # It's a range
-                    for page in range(page_start, page_end + 1):
-                        referenced_pages.add(page)
-                else:
-                    # Single page
-                    referenced_pages.add(page_start)
-
-            # Get excluded pages for this book
-            exclusions = self.get_gap_exclusions(book_number)
-            excluded_pages = set()
-            for page_start, page_end in exclusions:
-                for page in range(page_start, page_end + 1):
-                    excluded_pages.add(page)
-
-            # Find gaps (pages not referenced and not excluded)
-            gaps = []
-            for page in range(1, page_count + 1):
-                if page not in referenced_pages and page not in excluded_pages:
-                    gaps.append(page)
-
-            # Consolidate consecutive gaps into ranges
-            gap_ranges = []
-            if gaps:
-                range_start = gaps[0]
-                range_end = gaps[0]
-
-                for i in range(1, len(gaps)):
-                    if gaps[i] == range_end + 1:
-                        # Consecutive, extend the range
-                        range_end = gaps[i]
-                    else:
-                        # Gap in sequence, save current range and start new one
-                        if range_start == range_end:
-                            gap_ranges.append(str(range_start))
-                        else:
-                            gap_ranges.append(f"{range_start}-{range_end}")
-                        range_start = gaps[i]
-                        range_end = gaps[i]
-
-                # Add the last range
-                if range_start == range_end:
-                    gap_ranges.append(str(range_start))
-                else:
-                    gap_ranges.append(f"{range_start}-{range_end}")
-
-            # Format excluded ranges for display
-            excluded_ranges = []
-            for page_start, page_end in exclusions:
-                if page_start == page_end:
-                    excluded_ranges.append(str(page_start))
-                else:
-                    excluded_ranges.append(f"{page_start}-{page_end}")
-
-            results.append((book_number, book_name, page_count, gap_ranges, excluded_ranges, term_count))
+                gaps = self._find_gaps(references + exclusions, page_count)
+                results.append((
+                    book_number, book_name, page_count,
+                    [self._format_range(*gap) for gap in gaps],
+                    [self._format_range(*pages) for pages in exclusions],
+                    term_count
+                ))
 
         return results
+
+    @staticmethod
+    def _format_range(start: int, end: int) -> str:
+        return str(start) if start == end else f"{start}-{end}"
+
+    @staticmethod
+    def _find_gaps(covered: List[Tuple[int, int]], page_count: int) -> List[Tuple[int, int]]:
+        """
+        Return the (start, end) page ranges in 1..page_count not in any covered range.
+        Works on ranges rather than single pages, so cost depends on the number
+        of references and not on how many pages they span.
+        """
+        gaps = []
+        next_page = 1
+        for start, end in sorted(covered):
+            if start > page_count:
+                break
+            if end < start:
+                continue
+            if start > next_page:
+                gaps.append((next_page, start - 1))
+            next_page = max(next_page, end + 1)
+        if next_page <= page_count:
+            gaps.append((next_page, page_count))
+        return gaps
 
     def add_gap_exclusion(self, book_number: str, page_start: int, page_end: int) -> bool:
         """
         Add a gap exclusion (pages to ignore in gap analysis)
         Returns True if added, False if duplicate
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             try:
                 cursor.execute('''
@@ -926,7 +950,7 @@ class IndexDatabase:
         Remove a gap exclusion
         Returns True if deleted
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('''
                 DELETE FROM gap_exclusions
@@ -941,7 +965,7 @@ class IndexDatabase:
         Get all gap exclusions for a book
         Returns list of (page_start, page_end) tuples
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('''
                 SELECT page_start, page_end
@@ -951,27 +975,12 @@ class IndexDatabase:
             ''', (book_number,))
             return cursor.fetchall()
 
-    def remove_exclusions_for_page(self, book_number: int, page: int) -> int:
-        """
-        Remove any exclusions that contain the given page
-        Returns number of exclusions removed
-        """
-        with sqlite3.connect(self.db_path) as conn:
-            cursor = conn.cursor()
-            cursor.execute('''
-                DELETE FROM gap_exclusions
-                WHERE book_number = ? AND page_start <= ? AND page_end >= ?
-            ''', (str(book_number), page, page))
-            removed = cursor.rowcount
-            conn.commit()
-            return removed
-
     def add_custom_property(self, property_name: str, property_value: str) -> int:
         """
         Add a new custom property
         Returns the ID of the added property
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             # Get the next display order
             cursor.execute('SELECT COALESCE(MAX(display_order), -1) + 1 FROM custom_properties')
@@ -989,7 +998,7 @@ class IndexDatabase:
         Get all custom properties ordered by display_order
         Returns list of (id, property_name, property_value, display_order) tuples
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('''
                 SELECT id, property_name, property_value, display_order
@@ -1003,7 +1012,7 @@ class IndexDatabase:
         Update an existing custom property
         Returns True if updated, False if not found
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('''
                 UPDATE custom_properties
@@ -1018,7 +1027,7 @@ class IndexDatabase:
         Delete a custom property
         Returns True if deleted, False if not found
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('DELETE FROM custom_properties WHERE id = ?', (property_id,))
             conn.commit()
@@ -1029,7 +1038,7 @@ class IndexDatabase:
         Reorder custom properties based on the provided list of IDs
         The order in the list determines the new display_order
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             for order, property_id in enumerate(property_ids):
                 cursor.execute('''
@@ -1046,7 +1055,7 @@ class IndexDatabase:
         Add a custom property for a specific book
         Returns the ID of the added property
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             # Get the next display order for this book
             cursor.execute(
@@ -1067,7 +1076,7 @@ class IndexDatabase:
         Get all custom properties for a specific book ordered by display_order
         Returns list of (id, property_name, property_value, display_order) tuples
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('''
                 SELECT id, property_name, property_value, display_order
@@ -1077,12 +1086,28 @@ class IndexDatabase:
             ''', (book_number,))
             return cursor.fetchall()
 
+    def get_all_book_custom_properties(self) -> Dict[str, List[Tuple[str, str]]]:
+        """
+        Get the custom properties of every book in one query
+        Returns {book_number: [(property_name, property_value), ...]}
+        """
+        properties = {}
+        with self._connect() as conn:
+            for book_number, name, value in conn.execute('''
+                SELECT b.book_number, p.property_name, p.property_value
+                FROM books b
+                JOIN book_custom_properties p ON p.book_number = b.book_number
+                ORDER BY p.display_order
+            '''):
+                properties.setdefault(book_number, []).append((name, value))
+        return properties
+
     def update_book_custom_property(self, property_id: int, property_name: str, property_value: str) -> bool:
         """
         Update a book custom property
         Returns True if updated, False if not found
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('''
                 UPDATE book_custom_properties
@@ -1097,7 +1122,7 @@ class IndexDatabase:
         Delete a book custom property
         Returns True if deleted, False if not found
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('DELETE FROM book_custom_properties WHERE id = ?', (property_id,))
             conn.commit()
@@ -1107,7 +1132,7 @@ class IndexDatabase:
         """
         Reorder custom properties for a book based on the provided list of IDs
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             for order, property_id in enumerate(property_ids):
                 cursor.execute('''
@@ -1122,7 +1147,7 @@ class IndexDatabase:
         """
         Delete all custom properties for a book (used when deleting a book)
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('DELETE FROM book_custom_properties WHERE book_number = ?', (book_number,))
             conn.commit()
@@ -1133,7 +1158,7 @@ class IndexDatabase:
         Get all terms for AI enrichment
         Returns list of (id, term, ai_description, is_tool) tuples
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('''
                 SELECT id, term, ai_description, is_tool
@@ -1147,7 +1172,7 @@ class IndexDatabase:
         Get terms that haven't been enriched yet
         Returns list of (id, term) tuples
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('''
                 SELECT id, term
@@ -1162,7 +1187,7 @@ class IndexDatabase:
         Get terms that don't have notes
         Returns list of (id, term) tuples
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('''
                 SELECT id, term
@@ -1177,7 +1202,7 @@ class IndexDatabase:
         Update AI enrichment data for a term
         Returns True if updated successfully
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('''
                 UPDATE terms
@@ -1192,7 +1217,7 @@ class IndexDatabase:
         Clear AI enrichment data for a term
         Returns True if updated successfully
         """
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             cursor = conn.cursor()
             cursor.execute('''
                 UPDATE terms

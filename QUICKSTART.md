@@ -4,7 +4,7 @@
 
 1. **Extract the files** to a directory on your computer
 
-2. **Install Flask** (required for the web interface):
+2. **Install the dependencies** (Python 3.11 or higher):
    ```bash
    pip install -r requirements.txt
    ```
@@ -53,7 +53,7 @@ python index_cli.py export -o index.tex
    python web_app.py
    ```
 
-2. **Open your browser** to: `http://localhost:5000`
+2. **Open your browser** to: `http://127.0.0.1:5757`
 
 3. **Use the web interface** to:
    - Add new entries
@@ -77,10 +77,10 @@ python index_cli.py -d demo_index.db list
 
 ## Key Features
 
-✓ Works completely offline
-✓ No internet connection required
+✓ Your index stays on your computer
+✓ Works offline (progress charts and AI features need internet)
 ✓ Automatic duplicate detection
-✓ LaTeX-formatted output
+✓ Export to PDF, Excel, CSV, LaTeX, Markdown and plain text
 ✓ Search functionality
 ✓ Both CLI and web interfaces
 
